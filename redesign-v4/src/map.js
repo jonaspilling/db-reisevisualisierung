@@ -492,15 +492,22 @@ export function createMap(data, el) {
     c.clearRect(0, 0, W, H);
     c.fillStyle = c.strokeStyle = "#000";
     c.lineJoin = "round";
-    c.textBaseline = "middle";
+    c.textBaseline = "alphabetic";
     for (const [t, x, y, w, h, fw, fs, ff, ls] of words) {
       c.font = `${fw} ${fs} ${ff}`;
       if ("letterSpacing" in c) c.letterSpacing = ls === "normal" ? "0px" : ls;
       const px = parseFloat(fs);
-      c.lineWidth = Math.max(10, px * 0.16); // Abstand wächst etwas mit der Schriftgröße
-      const sx = w / Math.max(1, c.measureText(t).width);
-      c.save(); c.translate(x, y + h / 2); c.scale(sx, 1);
+      const mt = c.measureText(t), sx = w / Math.max(1, mt.width);
+      // Grundlinie genau wie im Browser: Zeilenbox mittig um Ober- und Unterlänge der Schrift
+      const fa = mt.fontBoundingBoxAscent || px * 0.8, fd = mt.fontBoundingBoxDescent || px * 0.2;
+      const base = y + (h - fa - fd) / 2 + fa;
+      // schmaler Rand rundherum, dazu ein versetzter Abdruck nach rechts unten (wie ein Schatten)
+      const ring = Math.max(5, px * 0.08), off = Math.max(3, px * 0.07);
+      c.save(); c.translate(x, base); c.scale(sx, 1);
+      c.lineWidth = ring;
       c.strokeText(t, 0, 0); c.fillText(t, 0, 0);
+      c.lineWidth = ring * 1.2;
+      c.strokeText(t, off / sx, off * 1.15); c.fillText(t, off / sx, off * 1.15);
       c.restore();
     }
     const d = c.getImageData(0, 0, bw, bh).data, m = new Uint8Array(bw * bh);
