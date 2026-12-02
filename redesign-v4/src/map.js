@@ -3,7 +3,7 @@
 // aus den OSM-Daten, als Punktraster), eine Fahrt lässt den ICE von Bahnhof zu Bahnhof fahren.
 import { Halftone } from "./halftone.js";
 import { loadCity, stationCluster } from "./city.js";
-import { nice, nf, hm } from "./data.js";
+import { nice, nf, hm, proj } from "./data.js";
 import { buildICE, CAR, GAP } from "./train.js";
 
 // Lo-Fi für Handys und schwache Geräte: gröberes Raster, kein Glitzern, weniger Gebäude
@@ -327,11 +327,34 @@ export function createMap(data, el) {
     ctx.fillText(text, X, Y);
     ctx.globalAlpha = 1;
   }
+  // Ländergrenzen und Küste: haarfeine, blasse Linie (aus den OSM-Extrakten des Projekts)
+  let borders = [];
+  fetch("data/borders.json").then((r) => (r.ok ? r.json() : [])).then((arr) => {
+    borders = arr.map((a) => { const g = new Float64Array(a.length); for (let i = 0; i < a.length; i += 2) { const [x, y] = proj([a[i], a[i + 1]]); g[i] = x; g[i + 1] = y; } return g; });
+    need();
+  }).catch(() => {});
+  function drawBorders(ctx, A) {
+    if (!borders.length) return;
+    ctx.globalAlpha = A;
+    ctx.strokeStyle = "#111"; ctx.lineWidth = 0.7; ctx.beginPath();
+    for (const g of borders) {
+      let pen = false;
+      for (let i = 0; i < g.length; i += 2) {
+        const p = cs(g[i], g[i + 1], 0);
+        if (p[2] < NEAR) { pen = false; continue; }
+        if (pen) ctx.lineTo(sx(p), sy(p)); else { ctx.moveTo(sx(p), sy(p)); pen = true; }
+      }
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
   function drawVectors(ctx, city, ca, time) {
     ctx.lineJoin = ctx.lineCap = "round";
     const A = 1 - ca;
     if (A > 0.01) {
       const P = introP();
+      drawBorders(ctx, A * 0.2 * Math.min(1, P * 3) * (1 - 0.5 * focusK));
       ctx.globalAlpha = A;
       if (P < 1) {
         // Eröffnung: jede Fahrt zieht sich in echter Reihenfolge, mit Punkt an der Spitze
