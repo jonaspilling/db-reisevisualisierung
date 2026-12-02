@@ -123,27 +123,30 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
 .clock.focus .arc:not(.on) { opacity: 0.25; }
 .clock .arc.on { stroke: var(--ink); stroke-width: 8; }
 
-/* (08) Wettrennen */
-.race { display: grid; gap: 2.2rem; }
-.lane { display: grid; grid-template-columns: 4.5rem 1fr 6.5rem; align-items: center; gap: 1rem; }
-.lane > span { font-size: 0.7rem; text-transform: uppercase; color: #9a9a9a; }
-.lane > b { font-weight: 500; font-size: 1.3rem; letter-spacing: -0.03em; text-align: right; font-variant-numeric: tabular-nums; }
-.trk { position: relative; height: 56px; border-bottom: 1px solid #444; background: repeating-linear-gradient(90deg, #2a2a2a 0 1px, transparent 1px 10%); }
-.mk { position: absolute; bottom: 0; left: calc(var(--x, 0) * 100%); width: 14px; height: 14px; margin-left: -7px; background: #9a9a9a; }
-.mk.train { width: 64px; height: 18px; margin-left: -64px; border-radius: 9px 3px 3px 9px; background: var(--paper); }
-.trk::after { content: ""; position: absolute; left: 0; bottom: -1px; width: calc(var(--x, 0) * 100%); height: 3px; background: var(--paper); }
-.walk .trk::after { background: #9a9a9a; }
-.ticks { display: flex; justify-content: space-between; margin-left: 5.5rem; margin-right: 7.5rem; font-size: 0.62rem; color: #777; }
+/* (08) Zeit in Tagen: ein Kästchen = 1 Tag */
+.days { display: grid; gap: 2rem; max-width: 30rem; }
+.d-row { display: grid; grid-template-columns: 1fr auto; gap: 0.7rem 1rem; align-items: baseline; }
+.d-row > span { font-size: 0.7rem; text-transform: uppercase; color: #9a9a9a; }
+.d-row > b { font-weight: 500; font-size: 1.4rem; letter-spacing: -0.03em; }
+.d-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+.d-grid i { aspect-ratio: 1; --c: var(--paper); background: linear-gradient(90deg, var(--c) calc(var(--f) * 100%), #2b2b2b 0); transform: scale(0); transition: transform 380ms cubic-bezier(0.3, 1.4, 0.5, 1); }
+.walk .d-grid i { --c: #8a8a8a; }
+.days.go .d-grid i { transform: none; transition-delay: var(--d); }
+.d-grid i:hover { outline: 2px solid var(--paper); outline-offset: 1px; }
+.d-key { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.62rem; text-transform: uppercase; color: #9a9a9a; }
+.d-key i { width: 12px; height: 12px; background: #8a8a8a; }
 
 /* (09) Zugschilder */
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; align-content: center; }
-.chip { padding: 0.55rem 0.85rem; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--ink); color: var(--paper); font: 500 clamp(0.8rem, 1.2vw, 1.05rem) var(--mono);
-  opacity: 0; transform: scale(0.6); transition: opacity 300ms var(--d), transform 500ms cubic-bezier(0.3, 1.5, 0.5, 1) var(--d), background-color 150ms, color 150ms; }
+.chip { padding: 0.55rem 0.85rem; border: 1.5px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--paper); font: 500 clamp(0.8rem, 1.2vw, 1.05rem) var(--mono);
+  opacity: 0; transform: scale(0.6); transition: opacity 300ms, transform 500ms cubic-bezier(0.3, 1.5, 0.5, 1), background-color 120ms, color 120ms; }
+
+.in .chip:hover, .in .chip:focus-visible { background: var(--paper); color: var(--ink); transform: translateY(-3px); outline: none; }
+.in .chip.other:hover, .in .chip.other:focus-visible { background: var(--ink); color: var(--paper); }
 .chip.other { background: var(--paper); color: var(--ink); border-style: dashed; }
 .in .chip { opacity: 1; transform: none; }
-.chips.focus .chip { transition-delay: 0ms; }
-.chips.focus .chip:not(.on) { opacity: 0.18; }
-.chip.on { transform: translateY(-3px); }
+/* nur beim Erscheinen gestaffelt, beim Darüberfahren sofort */
+.sl.in:not(.settled) .chip { transition-delay: var(--d); }
 
 /* (01) Kopf: Streckennetz zeichnet sich, kippt mit der Maus */
 #s-net-wrap { max-height: calc(100dvh - 10rem); }
@@ -176,10 +179,6 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
   .s-nav { display: none; }
   .chart-svg { max-height: 50dvh; }
   .rk { font-size: calc(1rem + var(--s) * 1.6rem); }
-  .lane { grid-template-columns: 3.4rem 1fr 4.8rem; gap: 0.6rem; }
-  .lane > b { font-size: 1rem; }
-  .ticks { margin-left: 4rem; margin-right: 5.4rem; }
-  .mk.train { width: 40px; margin-left: -40px; }
   .hint { margin-top: 1.4rem; }
 }
 /* Handy: runde Grafiken nicht höher als nötig */
@@ -200,8 +199,8 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
   .rk { font-size: calc(0.9rem + var(--s) * 1.2rem); }
   .chip { padding: 0.4rem 0.6rem; font-size: 0.74rem; }
   .chips { gap: 0.35rem; }
-  .race { gap: 1.2rem; }
-  .trk { height: 40px; }
+  .days { gap: 1rem; }
+  .d-grid { gap: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sl .t > *, .rk, .chip { transition: none; opacity: 1; transform: none; }

@@ -146,14 +146,14 @@ export function createStats(data, root, { onStation, onTrip }) {
         ${kick(7, "Zeit")}
         <p class="mega"><b data-count="${hours}">0</b><small>Stunden</small></p>
         <h2 class="h">im Zug.<br><span class="g">Zu Fuß: ${nf(walkH / 24)} Tage.</span></h2>
-        <p class="n mono" id="race-cap">Gleiche Strecke, ${nf(totalKm)} km. Der Zug ist da, wenn …</p>
+        <p class="n mono">Gleiche Strecke, ${nf(totalKm)} km. Ein Kästchen ist ein Tag, rund um die Uhr unterwegs. Zu Fuß mit ${WALK_KMH} km/h.</p>
         <button type="button" class="pill go" id="race-go">Nochmal ▸</button>
       </div>
       <div class="v">
-        <div class="race" id="race">
-          <div class="lane"><span class="mono">Zug</span><div class="trk"><i class="mk train"></i></div><b id="race-a">0 km</b></div>
-          <div class="lane walk"><span class="mono">Zu Fuß</span><div class="trk"><i class="mk"></i></div><b id="race-b">0 km</b></div>
-          <div class="ticks mono"><span>0</span><span>${nf(totalKm / 2)}</span><span>${nf(totalKm)} km</span></div>
+        <div class="days" id="days">
+          <div class="d-row"><span class="mono">Im Zug</span><b>${nf(hours / 24, 1)} Tage</b><div class="d-grid" id="d-train"></div></div>
+          <div class="d-row walk"><span class="mono">Zu Fuß</span><b>${nf(walkH / 24)} Tage</b><div class="d-grid" id="d-walk"></div></div>
+          <p class="d-key mono"><i></i> = 1 Tag (24 Stunden)</p>
         </div>
       </div>
     </div>
@@ -271,7 +271,7 @@ export function createStats(data, root, { onStation, onTrip }) {
     const s = $("#c-weit"), t = longest;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const [x, y] of t.pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-    const Wv = 640, Hv = 520, sc = Math.min((Wv - 120) / (x1 - x0), (Hv - 80) / (y1 - y0));
+    const Wv = 640, Hv = 520, sc = Math.min((Wv - 260) / (x1 - x0), (Hv - 80) / (y1 - y0));
     const ox = (Wv - (x1 - x0) * sc) / 2, oy = (Hv - (y1 - y0) * sc) / 2;
     const P = ([x, y]) => [(x - x0) * sc + ox, (y1 - y) * sc + oy];
     s.setAttribute("viewBox", `0 0 ${Wv} ${Hv}`);
@@ -282,7 +282,8 @@ export function createStats(data, root, { onStation, onTrip }) {
       if (!st) return;
       const [x, y] = P(st.w), end = st === t.from || st === t.to;
       const c = node(s, "circle", { cx: x, cy: y, r: end ? 8 : 4.5, class: end ? "w-end" : "w-stop", style: `--d:${300 + (i / t.p.halte.length) * 1500}ms` });
-      if (end) node(s, "text", { x: x + (x > Wv / 2 ? -14 : 14), y: y + 5, class: "w-lbl", "text-anchor": x > Wv / 2 ? "end" : "start" }, short(k));
+      // Namen nach außen: östlicher Endpunkt rechts vom Punkt, westlicher links davon (nicht in der Linie)
+      if (end) node(s, "text", { x: x + (x > Wv / 2 ? 14 : -14), y: y + 5, class: "w-lbl", "text-anchor": x > Wv / 2 ? "start" : "end" }, short(k));
       c.addEventListener("pointermove", (e) => showTip(e, `<b>${st.name}</b><span>Halt ${i + 1} von ${t.p.halte.length}</span>`));
       c.addEventListener("pointerleave", hideTip);
     });
@@ -301,16 +302,34 @@ export function createStats(data, root, { onStation, onTrip }) {
       node(s, "line", { x1: c + Math.cos(a) * r0, y1: c + Math.sin(a) * r0, x2: c + Math.cos(a) * 248, y2: c + Math.sin(a) * 248, class: "tick" });
       if (h % 6 === 0) node(s, "text", { x: c + Math.cos(a) * 208, y: c + Math.sin(a) * 208 + 4, class: "lbl", "text-anchor": "middle" }, String(h).padStart(2, "0"));
     }
+    const arcs = [], clockCap = $("#cap-clock").innerHTML;
     trips.forEach((t, i) => {
       const r = 70 + i * 8.4, a0 = toMin(t.p.abfahrt);
       const p = node(s, "path", { d: arcD(r, a0, a0 + t.minutes), class: "arc" + (t === earliest ? " hi" : ""), style: `--d:${200 + i * 60}ms`, pathLength: 1 });
-      p.addEventListener("pointerenter", () => {
-        $("#cap-clock").innerHTML = `<b>${tripLine(t)}</b> · ${t.p.abfahrt}–${t.p.ankunft}`;
-        s.classList.add("focus"); p.classList.add("on");
-      });
-      p.addEventListener("pointerleave", () => { s.classList.remove("focus"); p.classList.remove("on"); });
-      p.addEventListener("click", () => onTrip(t.no));
+      arcs.push(p);
     });
+    // leicht zu treffen: es zählt nur der Abstand zur Mitte. Jeder Ring gehört einer Fahrt, egal wo auf dem Ring
+    // man ist; der Bogen wird hervorgehoben, Klick/Tippen spielt die Fahrt ab
+    let cur = -1;
+    const ringAt = (e) => {
+      const r = s.getBoundingClientRect(), k = S / r.width;
+      const d = Math.hypot((e.clientX - r.left) * k - c, (e.clientY - r.top) * k - c), i = Math.round((d - 70) / 8.4);
+      return i >= 0 && i < trips.length && d > 60 && d < 70 + trips.length * 8.4 + 6 ? i : -1;
+    };
+    const setRing = (i) => {
+      if (i === cur) return;
+      if (cur >= 0) arcs[cur].classList.remove("on");
+      cur = i;
+      s.classList.toggle("focus", i >= 0);
+      if (i < 0) { $("#cap-clock").innerHTML = clockCap; return; }
+      const t = trips[i];
+      arcs[i].classList.add("on");
+      $("#cap-clock").innerHTML = `<b>${tripLine(t)}</b> · ${t.p.abfahrt}–${t.p.ankunft} · ${KLICK}: mitfahren`;
+    };
+    s.addEventListener("pointermove", (e) => setRing(ringAt(e)));
+    s.addEventListener("pointerleave", () => setRing(-1));
+    s.addEventListener("click", (e) => { const i = ringAt(e); if (i >= 0) onTrip(trips[i].no); });
+    s.style.cursor = "pointer";
     $("#c-clock").appendChild(s);
   }
 
@@ -336,27 +355,25 @@ export function createStats(data, root, { onStation, onTrip }) {
     $("#c-months").appendChild(s);
   }
 
-  // (08) Wettrennen: gleiche Strecke, der Zug kommt an, der Fußgänger ist erst ein kleines Stück weit
+  // (08) Zeit: jedes Kästchen ein Tag. Zug ≈ 2,5 Kästchen, zu Fuß fast 60; das letzte Kästchen nur anteilig gefüllt
   {
-    const mA = $("#race .train"), mB = $("#race .walk .mk"), a = $("#race-a"), b = $("#race-b"), cap = $("#race-cap");
-    const ratio = hours / walkH, TRAIN = 1500;
-    let raf = 0;
-    const race = () => {
-      cancelAnimationFrame(raf);
-      const t0 = performance.now();
-      const step = (now) => {
-        const e = reduced() ? TRAIN : now - t0, pa = clamp(e / TRAIN, 0, 1), ea = pa < 1 ? 1 - (1 - pa) ** 2 : 1;
-        const pb = clamp((e / TRAIN) * ratio, 0, 1);
-        mA.parentElement.style.setProperty("--x", ea); mB.parentElement.style.setProperty("--x", pb);
-        a.textContent = `${nf(totalKm * ea)} km`;
-        b.textContent = `${nf(totalKm * pb)} km`;
-        if (pa >= 1) cap.textContent = `Als der Zug nach ${nf(hours)} Stunden ankommt, bin ich zu Fuß bei Kilometer ${nf(totalKm * Math.min(pb, ratio))}.`;
-        if (pa < 1) raf = requestAnimationFrame(step);
-      };
-      raf = requestAnimationFrame(step);
+    const fill = (box, days, d0, step, label) => {
+      for (let i = 0; i < Math.ceil(days); i++) {
+        const q = document.createElement("i");
+        q.style.setProperty("--f", Math.min(1, days - i));
+        q.style.setProperty("--d", `${d0 + i * step}ms`);
+        q.addEventListener("pointermove", (e) => showTip(e, label(i)));
+        q.addEventListener("pointerleave", hideTip);
+        box.appendChild(q);
+      }
     };
-    $("#race-go").addEventListener("click", race);
-    onEnter(7, race);
+    const kmDayT = totalKm / (hours / 24), kmDayW = WALK_KMH * 24;
+    fill($("#d-train"), hours / 24, 0, 120, (i) => `<b>Tag ${i + 1} im Zug</b><span>km ${nf(i * kmDayT)}–${nf(Math.min(totalKm, (i + 1) * kmDayT))}</span>`);
+    fill($("#d-walk"), walkH / 24, 450, 22, (i) => `<b>Tag ${i + 1} zu Fuß</b><span>km ${nf(i * kmDayW)}–${nf(Math.min(totalKm, (i + 1) * kmDayW))}</span>`);
+    const days = $("#days");
+    const play = () => { days.classList.remove("go"); void days.offsetWidth; days.classList.add("go"); };
+    $("#race-go").addEventListener("click", play);
+    onEnter(7, play);
   }
 
   // (09) Züge: jede Zugnummer als Schild; drüberfahren zeigt die Fahrt
@@ -369,15 +386,13 @@ export function createStats(data, root, { onStation, onTrip }) {
       c.style.setProperty("--d", `${i * 40}ms`);
       c.dataset.trip = x.t.no;
       c.textContent = x.z === x.typ ? `${x.typ} ·` : x.z;
-      c.addEventListener("pointerenter", () => {
-        box.classList.add("focus");
-        box.querySelectorAll(`[data-trip="${x.t.no}"]`).forEach((y) => y.classList.add("on"));
-        cap.innerHTML = `<b>${tripLine(x.t)}</b>`;
-      });
-      c.addEventListener("pointerleave", () => { box.classList.remove("focus"); box.querySelectorAll(".on").forEach((y) => y.classList.remove("on")); cap.textContent = base; });
+      c.addEventListener("pointerenter", () => (cap.innerHTML = `<b>${x.z}</b> · ${tripLine(x.t)}`));
+      c.addEventListener("pointerleave", () => (cap.textContent = base));
       c.addEventListener("click", () => onTrip(x.t.no));
       box.appendChild(c);
     });
+    // nach dem gestaffelten Erscheinen: Verzögerung weg, damit jedes Schild sofort reagiert
+    onEnter(8, () => setTimeout(() => box.closest(".sl").classList.add("settled"), trains.length * 40 + 600));
   }
 
   // (01) Kopf: Streckennetz zeichnet sich und kippt mit der Maus
