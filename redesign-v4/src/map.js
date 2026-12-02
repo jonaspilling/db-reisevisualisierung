@@ -719,6 +719,9 @@ export function createMap(data, el) {
 
   async function playTrip(t, { fromEl } = {}) {
     const fromStation = mode === "station";
+    // sofort raus aus dem Karten-Modus: keine Hover-Fenster mehr, während der Übergang lädt
+    mode = "go";
+    hoverStation = null; el.tip.hidden = true; el.fact.classList.remove("on");
     abort();
     clearRoute();
     setHover([]);
@@ -911,6 +914,8 @@ export function createMap(data, el) {
     clearRoute();
     hoverStation = null;
     el.tip.hidden = true;
+    el.tip.hidden = true; el.fact.classList.remove("on");
+    mode = "enter"; // schon während des Ladens: keine Hover-Fenster
     el.root.classList.add("loading");
     await ensureCity(s);
     el.root.classList.remove("loading");
