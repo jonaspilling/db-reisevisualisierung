@@ -4,7 +4,8 @@
 const LEVELS = 14;
 
 export class Halftone {
-  constructor(canvas, { cell = 6, ink = 0xff111111, paper = 0xffffffff } = {}) {
+  constructor(canvas, { cell = 6, ink = 0xff111111, paper = 0xffffffff, maxDpr = 2 } = {}) {
+    this.maxDpr = maxDpr;
     this.cv = canvas;
     this.ctx = canvas.getContext("2d");
     this.buf = document.createElement("canvas");
@@ -15,7 +16,7 @@ export class Halftone {
     this.W = this.H = 0;
   }
   resize(w, h) {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = Math.min(devicePixelRatio || 1, this.maxDpr);
     this.W = w; this.H = h; this.dpr = dpr;
     this.cv.width = Math.round(w * dpr);
     this.cv.height = Math.round(h * dpr);

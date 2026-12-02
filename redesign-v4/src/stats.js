@@ -1,6 +1,7 @@
 // Tab "Zahlen": alle Kennzahlen aus deinen Fahrten als animierte, interaktive Punkt-Diagramme (schwarz-weiß).
 import { Halftone } from "./halftone.js";
 import { nice, nf, hm, EARTH_KM, MOON_KM, WALK_KMH } from "./data.js";
+import { LOW } from "./map.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -281,7 +282,8 @@ export function createStats(data, root, { onStation, onTrip }) {
 
   // ---------------- Hero: Streckennetz als Punktraster, dreht sich ----------------
   const net = root.querySelector("#s-net");
-  const ht = new Halftone(net, { cell: 5 });
+  const ht = new Halftone(net, { cell: LOW ? 7 : 5, maxDpr: LOW ? 1 : 2 });
+  let lastNet = 0;
   let cx = 0, cy = 0, scale = 1;
   {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -292,7 +294,10 @@ export function createStats(data, root, { onStation, onTrip }) {
   function sizeNet() { const r = net.parentElement.getBoundingClientRect(); ht.resize(Math.max(200, r.width), Math.max(200, r.width * 0.86)); }
   function drawNet(now) {
     if (!visible || root.hidden) { running = false; return; }
-    angle += 0.0025 + mouse * 0.02;
+    // Lo-Fi: nur etwa 20 Bilder pro Sekunde
+    if (LOW && now - lastNet < 50) { requestAnimationFrame(drawNet); return; }
+    angle += (0.0025 + mouse * 0.02) * (LOW ? 2.5 : 1);
+    lastNet = now;
     const W = ht.W, H = ht.H, tilt = 1.0;
     const P = (x, y) => {
       const u = (x - cx) * scale, v = (y - cy) * scale;
@@ -311,12 +316,14 @@ export function createStats(data, root, { onStation, onTrip }) {
       for (const t of trips) { t.pts.forEach(([x, y], i) => { if (i % 2 && i !== t.pts.length - 1) return; const [X, Y] = P(x, y); i ? b.lineTo(X, Y) : b.moveTo(X, Y); }); }
       b.stroke();
       for (const s of stations.values()) { const [X, Y] = P(...s.w); b.fillStyle = s.terminal ? "#000" : "#555"; b.beginPath(); b.arc(X, Y, 2.5 + Math.sqrt(s.visits) * 2, 0, 7); b.fill(); }
-    }, { noise: 0.1, time: now / 1000 });
+    }, { noise: LOW ? 0 : 0.1, time: now / 1000 });
     requestAnimationFrame(drawNet);
   }
   const startNet = () => { if (!running) { running = true; requestAnimationFrame(drawNet); } };
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) startNet(); }).observe(net);
+  // Maus oder Finger dreht das Netz
   net.parentElement.addEventListener("pointermove", (e) => { const r = net.getBoundingClientRect(); mouse = ((e.clientX - r.left) / r.width - 0.5) * 2; });
+  net.parentElement.style.touchAction = "pan-y";
   net.parentElement.addEventListener("pointerleave", () => (mouse = 0));
   addEventListener("resize", sizeNet);
   root.querySelector("#s-to-map").addEventListener("click", () => onStation(null));

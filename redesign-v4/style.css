@@ -79,7 +79,11 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .c-nums b { font-size: 1.3rem; font-weight: 500; letter-spacing: -0.04em; }
 .c-nums span { font: 0.62rem var(--mono); text-transform: uppercase; color: var(--ink-2); }
 .c-list { list-style: none; margin: 0 0 1rem; padding: 0; font-size: 0.8rem; }
-.c-list li { display: grid; grid-template-columns: 3.4rem 1fr auto; gap: 0.5rem; padding: 0.45rem 0; border-bottom: 1px solid var(--soft); }
+.c-sub { margin: 0 0 0.3rem; font-size: 0.62rem; text-transform: uppercase; color: var(--ink-2); }
+.c-list li { border-bottom: 1px solid var(--soft); }
+.c-list button { display: grid; grid-template-columns: 3.4rem 1fr auto; gap: 0.5rem; width: 100%; padding: 0.5rem 0.3rem; border: 0; border-radius: 8px; background: transparent; text-align: left; font-size: 0.8rem; transition: background-color 150ms; }
+.c-list button:hover, .c-list button:focus-visible { background: var(--soft); outline: none; }
+.c-name .g { font-size: 0.8em; }
 .c-list span, .c-list i { font: 0.7rem var(--mono); color: var(--ink-2); font-style: normal; }
 .c-list b { font-weight: 500; }
 .c-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }

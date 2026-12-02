@@ -1,8 +1,12 @@
-// Tab "Karte": alle Fahrten als Punktraster; ein Klick auf einen Start- oder Zielbahnhof fliegt hinein in die
+﻿// Tab "Karte": alle Fahrten als Punktraster; ein Klick auf einen Start- oder Zielbahnhof fliegt hinein in die
 // Stadt (echte Gebäude aus den OSM-Daten, schattiert und als Punktraster ausgegeben, frei drehbar).
 import { Halftone } from "./halftone.js";
 import { loadCity, stationCluster } from "./city.js";
 import { nice, nf, hm } from "./data.js";
+import { buildICE, CAR, GAP } from "./train.js";
+
+// Lo-Fi für Handys und schwache Geräte: gröberes Raster, kein Flimmern, weniger Gebäude, kein Dauerdrehen
+export const LOW = matchMedia("(pointer: coarse)").matches || innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 4;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -21,7 +25,8 @@ const SPOT = {
 
 export function createMap(data, el) {
   const { trips, stations, totalKm } = data;
-  const ht = new Halftone(el.canvas, { cell: 6 });
+  const CELL_MAP = LOW ? 8 : 6, CELL_CITY = LOW ? 6 : 4;
+  const ht = new Halftone(el.canvas, { cell: CELL_MAP, maxDpr: LOW ? 1 : 2 });
   let W = 0, H = 0, FOC = 1;
 
   // ---------------- Kamera ----------------
@@ -172,9 +177,7 @@ export function createMap(data, el) {
   function drawCity(b, s, alpha) {
     const c = s.city;
     b.globalAlpha = alpha;
-    b.fillStyle = gray(0.04);
-    b.fillRect(0, 0, W, H);
-    // Straßen und Gleise
+    // Straßen und Gleise (Boden bleibt weiß)
     b.lineCap = "round";
     b.strokeStyle = gray(0.16);
     b.lineWidth = 6;
@@ -190,11 +193,12 @@ export function createMap(data, el) {
     b.beginPath();
     for (const l of c.rail) pathLine(b, l.g);
     b.stroke();
-    // deine Strecken durch diesen Bahnhof
+    // deine Strecken durch diesen Bahnhof (während einer Fahrt: nur die laufende, so weit sie gefahren ist)
     b.strokeStyle = gray(0.95);
     b.lineWidth = 4;
     b.beginPath();
-    for (const t of trips) if (t.p.halte.includes(s.key)) pathLine(b, t.g);
+    if (ride) pathPartial(b, ride.t, clamp(ride.s / ride.t.len, 0, 1));
+    else for (const t of trips) if (t.p.halte.includes(s.key)) pathLine(b, t.g);
     b.stroke();
     // Gebäude: nach Grundriss-Abstand von fern nach nah, je Gebäude Wände dann Dach
     const list = [];
@@ -202,7 +206,7 @@ export function createMap(data, el) {
       const cc = cs(bd.c[0], bd.c[1], bd.c[2]);
       if (cc[2] < NEAR) continue;
       const X = sx(cc), Y = sy(cc), pr = ((bd.rad + bd.h) * FOC) / cc[2];
-      if (X + pr < 0 || X - pr > W || Y + pr < 0 || Y - pr > H || pr < 1.5) continue;
+      if (X + pr < 0 || X - pr > W || Y + pr < 0 || Y - pr > H || pr < (LOW ? 4 : 1.5)) continue;
       list.push([bd, groundDist(bd)]);
     }
     list.sort((p, q) => q[1] - p[1]);
@@ -232,10 +236,21 @@ export function createMap(data, el) {
         b.closePath();
         b.fill();
         // Kanten des Bahnhofs leicht dunkler (gibt Kontur im Raster)
-        if (bd.station) { b.strokeStyle = gray(Math.min(1, ink + 0.35)); b.lineWidth = 2; b.stroke(); }
+        if (bd.station) {
+          b.strokeStyle = gray(Math.min(1, ink + 0.35)); b.lineWidth = 2; b.stroke();
+          // Rippen und Glasgiebel der Hallen, Oberlichter: macht die Dachform im Raster lesbar
+          if (f.lines) {
+            b.strokeStyle = gray(Math.min(1, ink + 0.5));
+            b.lineWidth = 1.3;
+            b.beginPath();
+            for (const [p, q] of f.lines) { b.moveTo(sx(P[p]), sy(P[p])); b.lineTo(sx(P[q]), sy(P[q])); }
+            b.stroke();
+          }
+        }
       }
     }
     b.globalAlpha = 1;
+    if (ride) drawTrain(b, ride.t, ride.s);
   }
 
   // ---------------- Beschriftungen (scharf, über dem Raster) ----------------
@@ -275,30 +290,37 @@ export function createMap(data, el) {
   const need = () => { if (!raf && active) raf = requestAnimationFrame(frame); };
   function frame(now) {
     raf = 0;
-    if (fly) {
+    if (seq) stepSeq(now);
+    else if (fly) {
       const k = clamp((now - fly.t0) / fly.dur, 0, 1);
       Object.assign(cam, tween(fly.a, typeof fly.b === "function" ? fly.b() : fly.b, k));
       ht.setCell(Math.round((fly.cellA + (fly.cellB - fly.cellA) * ease(k)) * 2) / 2);
       if (fly.switchAt && k >= fly.switchAt && mode === "station") { mode = "map"; here = null; el.root.classList.remove("station"); }
       if (k >= 1) { const d = fly.done; fly = null; d && d(); }
     } else if (mode === "station" && here && !drag) {
-      // langsam um den Bahnhof kreisen, wenn man nichts tut
-      if (now - lastInput > 2500) orbit += 0.0016;
+      // langsam um den Bahnhof kreisen, wenn man nichts tut (auf schwachen Geräten nicht)
+      if (!LOW && now - lastInput > 2500) orbit += 0.0016;
       Object.assign(cam, stationView(here, orbit), { dist: cam.dist });
-    }
-    if (play) {
-      play.k = clamp((now - play.t0) / play.dur, 0, 1);
-      if (play.k >= 1 && now - play.t0 > play.dur + 1800) { play = null; caption(); }
     }
     setup();
     const t = now / 1000;
-    const inCity = mode === "station" && here && here.city && typeof here.city === "object";
-    ht.render((b) => (inCity ? drawCity(b, here, 1) : drawOverview(b)), {
-      noise: introP() < 1 ? 0.35 * (1 - introP()) + 0.06 : inCity ? 0.07 : 0.05,
+    // welche Stadt ist gerade im Bild? (nah über einem geladenen Bahnhof)
+    let city = null;
+    if (mode === "station" && here && typeof here.city === "object") city = here;
+    else if (mode === "ride" && ride) {
+      for (const s of [ride.t.from, ride.t.to]) {
+        if (s.city && typeof s.city === "object" && cam.dist < 2.2 && Math.hypot(cam.tx - s.w[0], cam.ty - s.w[1]) < 2.5) city = s;
+      }
+    }
+    // Rastergröße nach Kamerahöhe: nah feiner, weit gröber
+    if (seq) ht.setCell(Math.round(clamp(3 + Math.log10(cam.dist / 0.17) * 1.8, 3, 6) * 2) / 2 + (LOW ? 2 : 0));
+    ht.render((b) => (city ? drawCity(b, city, 1) : drawOverview(b)), {
+      noise: LOW ? (introP() < 1 ? 0.2 * (1 - introP()) : 0) : introP() < 1 ? 0.35 * (1 - introP()) + 0.06 : city ? 0.07 : 0.05,
       time: t,
       after: drawLabels,
     });
-    if (fly || play || introP() < 1 || mode === "station") need();
+    const busy = fly || seq || introP() < 1;
+    if (busy || (mode === "station" && !LOW)) need();
   }
 
   // ---------------- Bedienung ----------------
@@ -340,37 +362,199 @@ export function createMap(data, el) {
   });
   const mark = () => bars.forEach((b, i) => { b.classList.toggle("on", i === hover); b.classList.toggle("cur", play && play.t.no === i); });
 
-  // Fahrt abspielen: auf die Strecke schauen, die Linie zieht sich mit einem Punkt als Zug
-  function playTrip(t) {
-    if (mode === "station") leaveStation(() => playTrip(t));
-    else {
-      hover = -1;
-      const box = t.bbox, a = { ...cam }, b = frameBox(box, 0.45, 0.5, 0.42);
-      fly = { a, b, t0: performance.now(), dur: 1200, cellA: ht.cell, cellB: 6, done: () => { play = { t, t0: performance.now(), dur: 2500 + t.km * 3, k: 0 }; mark(); need(); } };
-      caption(tripCap(t));
-      mark();
-      need();
+  // ---------------- ICE-Fahrt ----------------
+  // Punkt und Richtung auf der Fahrtlinie (s in Welt-km ab Start)
+  function posAt(t, s) {
+    const n = t.pts.length;
+    if (s <= 0 || s >= t.len) {
+      const [a, b] = s <= 0 ? [t.pts[0], t.pts[Math.min(3, n - 1)]] : [t.pts[Math.max(0, n - 4)], t.pts[n - 1]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, d = s <= 0 ? s : s - t.len, o = s <= 0 ? a : b;
+      return [o[0] + ((b[0] - a[0]) / l) * d, o[1] + ((b[1] - a[1]) / l) * d];
+    }
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t.cum[m] < s) lo = m; else hi = m; }
+    const k = (s - t.cum[lo]) / (t.cum[hi] - t.cum[lo] || 1);
+    return [t.pts[lo][0] + (t.pts[hi][0] - t.pts[lo][0]) * k, t.pts[lo][1] + (t.pts[hi][1] - t.pts[lo][1]) * k];
+  }
+  function dirAt(t, s) {
+    const a = posAt(t, s - 0.12), b = posAt(t, s + 0.05);
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  }
+  // Kamera schräg vor und über dem Zug
+  function followView(t, s) {
+    const p = posAt(t, s - 0.07), [tx2, ty2] = dirAt(t, s - 0.07);
+    let dx = -ty2 * 0.8 + tx2 * 0.6, dy = tx2 * 0.8 + ty2 * 0.6;
+    const l = Math.hypot(dx, dy);
+    return { tx: p[0], ty: p[1], tz: 0.003, dist: 0.17, pitch: 1.08, bearing: Math.atan2(-dx / l, -dy / l) };
+  }
+
+  // Ablauf aus Schritten; ein neuer Ablauf (z. B. andere Fahrt) bricht den alten ab
+  let seq = null, epoch = 0;
+  const run = (steps) => new Promise((res) => { const my = epoch; seq = { steps, t0: performance.now(), done: () => res(my === epoch) }; need(); });
+  function stepSeq(now) {
+    let t = now - seq.t0;
+    for (const st of seq.steps) {
+      if (t <= st.dur) { Object.assign(cam, st.dyn(clamp(t / st.dur, 0, 1))); return; }
+      t -= st.dur;
+    }
+    const last = seq.steps[seq.steps.length - 1];
+    Object.assign(cam, last.dyn(1));
+    const d = seq.done;
+    seq = null;
+    d();
+  }
+
+  let ride = null; // { t, s } laufende Fahrt: s = Position des Zugkopfs
+  async function playTrip(t) {
+    epoch++;
+    if (seq) { const d = seq.done; seq = null; d(); }
+    fly = null;
+    hover = -1;
+    el.card.classList.remove("on");
+    el.root.classList.add("station", "riding");
+    caption(tripCap(t));
+    await Promise.all([ensureCity(t.from), ensureCity(t.to)]);
+    const my = epoch;
+    ride = { t, s: 0.17 };
+    play = { t, k: 0, manual: true };
+    mark();
+    const L = t.len, s0 = 0.17, s1 = s0 + 0.57, s2 = s1 + 1.0, sB = Math.max(s2, L - 1.6), sC = L - 0.6;
+    const fr = frameBox(t.bbox, 0.45, 0.5, 0.42);
+    const at = (s) => { ride.s = s; play.k = clamp(s / L, 0, 1); liveCard(t, s / L); };
+    const c0 = { ...cam };
+    const steps1 = [
+      { dur: mode === "map" ? 2200 : 1000, dyn: (k) => tween(c0, followView(t, s0), k) },
+      { dur: 2600, dyn: (k) => { const s = s0 + 0.57 * k ** 2.4; at(s); return followView(t, s); } },
+      { dur: 2800, dyn: (k) => { const s = s1 + (s2 - s1) * k; at(s); return tween(followView(t, s), fr, k ** 1.6); } },
+      { dur: clamp(1400 + t.km * 3.3, 1800, 4500), dyn: (k) => { at(s2 + (sB - s2) * k); return fr; } },
+      { dur: 2800, dyn: (k) => { const s = sB + (sC - sB) * k; at(s); return tween(fr, followView(t, s), 1 - (1 - k) ** 1.6); } },
+      { dur: 2600, dyn: (k) => { const s = sC + 0.57 * (1 - (1 - k) ** 2.4); at(s); return followView(t, s); } },
+    ];
+    mode = "ride";
+    showRideCard(t);
+    if (!(await run(steps1))) return;
+    const c1 = { ...cam }, sv = stationView(t.to);
+    if (!(await run([{ dur: 1500, dyn: (k) => tween(c1, sv, k) }]))) return;
+    if (my !== epoch) return;
+    ride = null;
+    play = null;
+    mark();
+    el.root.classList.remove("riding");
+    here = t.to;
+    orbit = 0;
+    mode = "station";
+    lastInput = performance.now();
+    showCard(t.to);
+    need();
+  }
+  function showRideCard(t) {
+    el.card.innerHTML = `
+      <p class="c-kick">Unterwegs · ${t.p.datum} · ${t.p.zuege}</p>
+      <h2 class="c-name">${nice(t.p.start)}<br><span class="g">→ ${nice(t.p.ziel)}</span></h2>
+      <div class="c-nums"><div><b id="r-time">${t.p.abfahrt}</b><span>Uhrzeit</span></div><div><b id="r-km">0</b><span>von ${nf(t.km)} km</span></div><div><b>${t.p.ankunft}</b><span>Ankunft</span></div></div>
+      <div class="c-row"><button type="button" class="pill" id="c-stop">Überspringen</button><span class="c-hint">${hm(t.minutes)}</span></div>`;
+    el.card.querySelector("#c-stop").addEventListener("click", () => skipRide(t));
+    el.card.classList.add("on");
+  }
+  let lastLive = "";
+  function liveCard(t, k) {
+    const d = new Date(t.t0 + (t.t1 - t.t0) * clamp(k, 0, 1));
+    const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, km = nf(t.km * clamp(k, 0, 1));
+    if (time + km === lastLive) return;
+    lastLive = time + km;
+    const a = el.card.querySelector("#r-time"), b = el.card.querySelector("#r-km");
+    if (a) a.textContent = time;
+    if (b) b.textContent = km;
+  }
+  async function skipRide(t) {
+    epoch++;
+    if (seq) { const d = seq.done; seq = null; d(); }
+    ride = null; play = null; mark();
+    const c1 = { ...cam };
+    el.root.classList.remove("riding");
+    mode = "ride";
+    const my = epoch;
+    if (!(await run([{ dur: 1400, dyn: (k) => tween(c1, stationView(t.to), k) }])) || my !== epoch) return;
+    here = t.to; orbit = 0; mode = "station"; lastInput = performance.now(); showCard(t.to); need();
+  }
+
+  // Zug als schattierte Flächen in den Puffer malen (über allem, damit er nicht in Häuser "klippt")
+  const ICE = buildICE();
+  function drawTrain(b, t, sHead) {
+    const items = [];
+    const toWorld = (sf, x, y, z) => {
+      const s = sf - (CAR - x) / 1000, p = posAt(t, s), q = posAt(t, s + 0.002), r = posAt(t, s - 0.002);
+      let dx = q[0] - r[0], dy = q[1] - r[1];
+      const l = Math.hypot(dx, dy) || 1;
+      dx /= l; dy /= l;
+      return [p[0] - dy * (y / 1000), p[1] + dx * (y / 1000), z / 1000];
+    };
+    for (let ci = 0; ci < ICE.length; ci++) {
+      const car = ICE[ci], V = car.V, nv = V.length / 3, sf = sHead - (ci * (CAR + GAP)) / 1000;
+      const Wp = new Array(nv);
+      for (let i = 0; i < nv; i++) Wp[i] = toWorld(sf, V[3 * i], V[3 * i + 1], V[3 * i + 2]);
+      for (const f of car.F) {
+        const pts = f.i.map((i) => Wp[i]);
+        let nx = 0, ny = 0, nz = 0;
+        for (let k = 0; k < pts.length; k++) {
+          const p = pts[k], q = pts[(k + 1) % pts.length];
+          nx += (p[1] - q[1]) * (p[2] + q[2]); ny += (p[2] - q[2]) * (p[0] + q[0]); nz += (p[0] - q[0]) * (p[1] + q[1]);
+        }
+        if (nx * (camX - pts[0][0]) + ny * (camY - pts[0][1]) + nz * (camZ - pts[0][2]) <= 0) continue;
+        const C = pts.map((p) => cs(...p));
+        if (C.some((c) => c[2] < NEAR)) continue;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        const lam = Math.max(0, (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / nl);
+        let d = 0;
+        for (const c of C) d += c[2];
+        items.push({ C, lam, d: d / C.length, polys: (f.polys || []).map((pg) => ({ dark: pg.fill === "#2b2b2b", C: pg.pts.map((p) => cs(...toWorld(sf, ...p))) })) });
+      }
+    }
+    items.sort((p, q) => q.d - p.d);
+    b.lineJoin = "round";
+    for (const it of items) {
+      b.fillStyle = gray(0.04 + 0.22 * (1 - it.lam));
+      b.strokeStyle = gray(0.85);
+      b.lineWidth = 1.1;
+      b.beginPath();
+      it.C.forEach((c, k) => (k ? b.lineTo(sx(c), sy(c)) : b.moveTo(sx(c), sy(c))));
+      b.closePath();
+      b.fill();
+      b.stroke();
+      for (const pg of it.polys) {
+        if (pg.C.some((c) => c[2] < NEAR)) continue;
+        b.fillStyle = gray(pg.dark ? 1 : 0.82);
+        b.beginPath();
+        pg.C.forEach((c, k) => (k ? b.lineTo(sx(c), sy(c)) : b.moveTo(sx(c), sy(c))));
+        b.closePath();
+        b.fill();
+      }
     }
   }
 
+  function ensureCity(s) {
+    if (!SPOT[s.key]) return Promise.resolve(null);
+    if (s.city && typeof s.city === "object") return Promise.resolve(s.city);
+    if (!s.cityP) {
+      s.city = "loading";
+      s.cityP = loadCity(s.key, s.w, s.kx, SPOT[s.key]).then((c) => { stationCluster(c, SPOT[s.key]); s.city = c; return c; });
+    }
+    return s.cityP;
+  }
+
   async function enterStation(s) {
-    if (!SPOT[s.key] || fly) return;
+    if (!SPOT[s.key] || fly || seq) return;
     hoverStation = null;
     el.tip.hidden = true;
     play = null;
     el.root.classList.add("loading");
-    if (!s.city) {
-      s.city = "loading";
-      const spot = SPOT[s.key];
-      const c = await loadCity(s.key, s.w, s.kx, spot);
-      stationCluster(c, spot);
-      s.city = c;
-    } else if (s.city === "loading") return;
+    await ensureCity(s);
     el.root.classList.remove("loading");
     here = s;
     orbit = 0;
     const a = { ...cam };
-    fly = { a, b: stationView(s), t0: performance.now(), dur: 1900, cellA: ht.cell, cellB: 4, done: () => { mode = "station"; lastInput = performance.now(); need(); } };
+    fly = { a, b: stationView(s), t0: performance.now(), dur: 1900, cellA: ht.cell, cellB: CELL_CITY, done: () => { mode = "station"; lastInput = performance.now(); need(); } };
     mode = "station";
     el.root.classList.add("station");
     showCard(s);
@@ -381,7 +565,7 @@ export function createMap(data, el) {
     const a = { ...cam };
     el.card.classList.remove("on");
     // halb unterwegs von der Stadt auf die Karte umschalten
-    fly = { a, b: overview, t0: performance.now(), dur: 1500, cellA: ht.cell, cellB: 6, switchAt: 0.4, done: () => { mode = "map"; here = null; done && done(); need(); } };
+    fly = { a, b: overview, t0: performance.now(), dur: 1500, cellA: ht.cell, cellB: CELL_MAP, switchAt: 0.4, done: () => { mode = "map"; here = null; done && done(); need(); } };
     need();
   }
 
@@ -397,9 +581,10 @@ export function createMap(data, el) {
         <div><b>${starts}</b><span>losgefahren</span></div>
         <div><b>${ends}</b><span>angekommen</span></div>
       </div>
-      <ul class="c-list">${mine.map((t) => `<li><span>${t.p.datum.slice(0, 6)}</span><b>${nice(t.p.start)} → ${nice(t.p.ziel)}</b><i>${nf(t.km)} km</i></li>`).join("")}</ul>
+      <p class="c-sub mono">Fahrten über diesen Bahnhof · Klick: mitfahren</p><ul class="c-list">${mine.map((t) => `<li><button type="button" data-trip="${t.no}"><span>${t.p.datum.slice(0, 6)}</span><b>${nice(t.p.start)} → ${nice(t.p.ziel)}</b><i>${nf(t.km)} km ▸</i></button></li>`).join("")}</ul>
       <div class="c-row"><button type="button" class="pill dark" id="c-back">← Zur Karte</button><span class="c-hint">Ziehen dreht die Stadt</span></div>`;
     el.card.querySelector("#c-back").addEventListener("click", () => leaveStation());
+    el.card.querySelectorAll("[data-trip]").forEach((b) => b.addEventListener("click", () => playTrip(trips[Number(b.dataset.trip)])));
     el.card.classList.add("on");
   }
 
