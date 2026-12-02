@@ -1,0 +1,185 @@
+/* ---------- Stats: eine Statistik pro Bildschirm, Folien rasten ein ---------- */
+.view-stats { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y mandatory; outline: none; overscroll-behavior: contain; }
+.sl { position: relative; height: 100vh; height: 100dvh; scroll-snap-align: start; scroll-snap-stop: always; padding: 6.5rem calc(var(--pad) + 3.5rem) 3rem var(--pad); display: grid; overflow: hidden; }
+.sl.dark { background: var(--ink); color: var(--paper); }
+.sl.dark .g { color: #8a8a8a; }
+.sl-in { width: 100%; max-width: 82rem; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(2rem, 5vw, 5rem); align-items: center; min-height: 0; }
+.sl.rev .t { order: 2; }
+.sl-in.one { grid-template-columns: 1fr; }
+.t { min-width: 0; }
+.v { min-width: 0; min-height: 0; display: grid; place-items: center; max-height: 100%; }
+.v > * { width: 100%; }
+
+/* Text */
+.k { display: flex; gap: 0.7rem; margin: 0 0 1.4rem; font-size: 0.68rem; text-transform: uppercase; color: var(--ink-2); }
+.k span { color: var(--ink); }
+.sl.dark .k { color: #9a9a9a; }
+.sl.dark .k span { color: var(--paper); }
+.mega { display: flex; align-items: baseline; gap: 0.6rem; margin: 0; font-weight: 500; line-height: 0.85; letter-spacing: -0.07em; }
+.mega b { font-weight: 500; font-size: clamp(4.4rem, 12vw, 11.5rem); font-variant-numeric: tabular-nums; }
+.mega small { font-size: clamp(1.1rem, 2vw, 1.8rem); letter-spacing: -0.03em; color: var(--ink-2); }
+.sl.dark .mega small { color: #9a9a9a; }
+.h { margin: 1.1rem 0 0; font-size: clamp(2rem, 4.2vw, 4.2rem); font-weight: 500; line-height: 0.98; letter-spacing: -0.055em; text-wrap: balance; }
+.h2 { margin: 1rem 0 0; font-size: clamp(1.2rem, 2vw, 1.8rem); font-weight: 500; letter-spacing: -0.035em; }
+.h2 b { font-weight: 500; }
+.n { margin: 1.6rem 0 0; max-width: 30rem; min-height: 3em; font-size: 0.7rem; line-height: 1.6; text-transform: uppercase; color: var(--ink-2); }
+.n.sm { margin-top: 0.4rem; min-height: 0; color: var(--ink-3); }
+.n b { color: var(--ink); font-weight: 500; }
+.sl.dark .n { color: #9a9a9a; }
+.go { margin-top: 1.4rem; }
+.sl.dark .pill { background: transparent; color: var(--paper); border-color: #555; }
+.hint { margin: 3rem 0 0; font-size: 0.68rem; text-transform: uppercase; color: var(--ink-2); }
+.hint i { display: inline-block; font-style: normal; animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(5px); } }
+
+/* Text und Grafik kommen beim Einrasten */
+.sl .t > * { opacity: 0; transform: translateY(22px); transition: opacity 700ms, transform 800ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sl.in .t > * { opacity: 1; transform: none; }
+.sl.in .t > :nth-child(2) { transition-delay: 80ms; }
+.sl.in .t > :nth-child(3) { transition-delay: 160ms; }
+.sl.in .t > :nth-child(n + 4) { transition-delay: 260ms; }
+
+/* Navigation rechts: eine Marke pro Folie */
+.s-nav { position: fixed; right: calc(var(--pad) - 6px); top: 50%; transform: translateY(-50%); z-index: 5; display: grid; gap: 2px; }
+.s-nav button { position: relative; display: flex; align-items: center; justify-content: flex-end; width: 2.6rem; height: 1.3rem; padding: 0; border: 0; background: none; }
+.s-nav i { display: block; width: 10px; height: 2px; background: var(--ink-3); transition: width 300ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 300ms; }
+.s-nav button:hover i { width: 18px; background: var(--ink-2); }
+.s-nav button.on i { width: 26px; background: var(--ink); }
+.s-nav span { position: absolute; right: calc(100% + 0.3rem); white-space: nowrap; font-size: 0.6rem; text-transform: uppercase; color: var(--ink); opacity: 0; transform: translateX(6px); transition: opacity 200ms, transform 200ms; pointer-events: none; }
+.s-nav button:hover span, .s-nav button:focus-visible span { opacity: 1; transform: none; }
+.on-dark .s-nav i { background: #555; }
+.on-dark .s-nav button.on i { background: var(--paper); }
+.on-dark .s-nav span { color: var(--paper); }
+/* Kopfzeile über dunklen Folien */
+body.dark-top[data-tab="stats"] .brand, body.dark-top[data-tab="stats"] .top-meta { color: var(--paper); }
+body.dark-top[data-tab="stats"] .b-dots { filter: invert(1); }
+body.dark-top[data-tab="stats"] .tabs { background: #2a2a2a; }
+body.dark-top[data-tab="stats"] .tabs button.on { background: var(--paper); color: var(--ink); }
+body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
+.top, .top .tabs, .top .brand { transition: color 300ms, background-color 300ms; }
+
+.seg { display: inline-flex; gap: 3px; padding: 3px; margin-top: 2rem; border-radius: 99px; background: var(--soft); }
+.seg button { padding: 0.45rem 1rem; border: 0; border-radius: 99px; background: transparent; font-size: 0.7rem; text-transform: uppercase; color: var(--ink-2); }
+.seg button.on { background: var(--ink); color: var(--paper); }
+.sl.dark .seg { background: #262626; }
+.sl.dark .seg button { color: #aaa; }
+.sl.dark .seg button.on { background: var(--paper); color: var(--ink); }
+
+/* Grafiken allgemein */
+.chart-svg { display: block; width: 100%; height: auto; max-height: calc(100dvh - 12rem); overflow: visible; }
+.chart-svg .lbl { font: 12px var(--mono); fill: var(--ink-2); text-transform: uppercase; }
+.chart-svg .hit { fill: transparent; cursor: pointer; }
+
+/* (02) Ring */
+#ring { max-width: min(600px, calc(100dvh - 11rem)); }
+.ring .r-track { fill: none; stroke: #333; stroke-width: 2; }
+.ring .r-tick { stroke: #555; stroke-width: 1.5; }
+.ring .r-arc { fill: none; stroke: var(--paper); stroke-width: 22; stroke-dasharray: 0 1; }
+.ring .r-head { fill: var(--paper); }
+.ring .r-big { font: 500 92px var(--font); fill: var(--paper); letter-spacing: -0.06em; }
+.ring .r-sub { font: 14px var(--mono); fill: #9a9a9a; text-transform: uppercase; }
+
+/* (03) Säulen je Fahrt, (07) Monate */
+.pend .bar, .months .bar { fill: var(--ink-3); transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); transition: transform 900ms cubic-bezier(0.2, 0.9, 0.2, 1) var(--d), opacity 200ms, fill 200ms; }
+.pend .hi .bar, .months .hi .bar { fill: var(--ink); }
+.in .pend .bar, .in .months .bar { transform: scaleY(1); }
+.pend.focus .col:not(.on) .bar, .months.focus .col:not(.on) .bar { opacity: 0.3; }
+.pend .col.on .bar, .months .col.on .bar { fill: var(--ink); }
+.pend .base { stroke: var(--ink); stroke-width: 1; }
+.pend .hi .lbl { fill: var(--ink); }
+.months .val { font: 500 14px var(--font); fill: var(--ink); opacity: 0; transition: opacity 400ms var(--d); }
+.in .months .val { opacity: 1; }
+.months .empty { stroke: var(--ink-3); stroke-width: 2; stroke-linecap: round; }
+.months .col:not(.hi) .val { fill: var(--ink-2); }
+
+/* (04) Rangliste als Typografie */
+.rank { display: grid; gap: 0.15rem; align-content: center; }
+.rk { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; width: 100%; padding: 0.15rem 0.6rem; border: 0; border-radius: 12px; background: none; text-align: left; color: var(--ink-g);
+  font-size: calc(1.1rem + var(--s) * clamp(1.4rem, 4vw, 4rem)); font-weight: 500; letter-spacing: -0.05em; line-height: 1.05;
+  opacity: 0; transform: translateX(30px); transition: opacity 600ms var(--d), transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--d), background-color 160ms, color 160ms; }
+.rk:first-child { color: var(--ink); }
+.rk.link { cursor: pointer; }
+.in .rk { opacity: 1; transform: none; }
+.rk.link:hover, .rk.link:focus-visible { background: var(--ink); color: var(--paper); outline: none; }
+.rk-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk-v { font-size: 0.75rem; letter-spacing: 0; color: var(--ink-2); }
+.rk.link:hover .rk-v { color: #bbb; }
+
+/* (05) Verlauf der weitesten Fahrt */
+.weit .w-line { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.in .weit .w-line { transition: stroke-dashoffset 1900ms cubic-bezier(0.5, 0, 0.2, 1) 200ms; stroke-dashoffset: 0; }
+.weit .w-stop, .weit .w-end { opacity: 0; transition: opacity 300ms var(--d); cursor: default; }
+.in .weit .w-stop, .in .weit .w-end { opacity: 1; }
+.weit .w-stop { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+.weit .w-end { fill: var(--ink); stroke: var(--paper); stroke-width: 3; }
+.weit .w-lbl { font: 500 15px var(--mono); fill: var(--ink); text-transform: uppercase; }
+
+/* (06) Uhr */
+#c-clock { max-width: min(540px, calc(100dvh - 11rem)); }
+.clock .tick { stroke: var(--ink-3); stroke-width: 1.5; }
+.clock .arc { fill: none; stroke: var(--ink-3); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; cursor: pointer; transition: stroke-dashoffset 1100ms cubic-bezier(0.3, 0.8, 0.2, 1) var(--d), opacity 200ms, stroke-width 200ms, stroke 200ms; }
+.clock .arc.hi { stroke: var(--ink); stroke-width: 7; }
+.in .clock .arc { stroke-dashoffset: 0; }
+.clock.focus .arc:not(.on) { opacity: 0.25; }
+.clock .arc.on { stroke: var(--ink); stroke-width: 8; }
+
+/* (08) Wettrennen */
+.race { display: grid; gap: 2.2rem; }
+.lane { display: grid; grid-template-columns: 4.5rem 1fr 6.5rem; align-items: center; gap: 1rem; }
+.lane > span { font-size: 0.7rem; text-transform: uppercase; color: #9a9a9a; }
+.lane > b { font-weight: 500; font-size: 1.3rem; letter-spacing: -0.03em; text-align: right; font-variant-numeric: tabular-nums; }
+.trk { position: relative; height: 56px; border-bottom: 1px solid #444; background: repeating-linear-gradient(90deg, #2a2a2a 0 1px, transparent 1px 10%); }
+.mk { position: absolute; bottom: 0; left: calc(var(--x, 0) * 100%); width: 14px; height: 14px; margin-left: -7px; background: #9a9a9a; }
+.mk.train { width: 64px; height: 18px; margin-left: -64px; border-radius: 9px 3px 3px 9px; background: var(--paper); }
+.trk::after { content: ""; position: absolute; left: 0; bottom: -1px; width: calc(var(--x, 0) * 100%); height: 3px; background: var(--paper); }
+.walk .trk::after { background: #9a9a9a; }
+.ticks { display: flex; justify-content: space-between; margin-left: 5.5rem; margin-right: 7.5rem; font-size: 0.62rem; color: #777; }
+
+/* (09) Zugschilder */
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; align-content: center; }
+.chip { padding: 0.55rem 0.85rem; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--ink); color: var(--paper); font: 500 clamp(0.8rem, 1.2vw, 1.05rem) var(--mono);
+  opacity: 0; transform: scale(0.6); transition: opacity 300ms var(--d), transform 500ms cubic-bezier(0.3, 1.5, 0.5, 1) var(--d), background-color 150ms, color 150ms; }
+.chip.other { background: var(--paper); color: var(--ink); border-style: dashed; }
+.in .chip { opacity: 1; transform: none; }
+.chips.focus .chip { transition-delay: 0ms; }
+.chips.focus .chip:not(.on) { opacity: 0.18; }
+.chip.on { transform: translateY(-3px); }
+
+/* (01) Kopf: Streckennetz zeichnet sich, kippt mit der Maus */
+#s-net-wrap { max-height: calc(100dvh - 10rem); }
+#s-net { display: block; width: 100%; max-height: calc(100dvh - 10rem); transform: perspective(900px) rotateX(32deg) rotateZ(-8deg); transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+#s-net .n-line { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.in #s-net .n-line { animation: draw 1800ms cubic-bezier(0.4, 0, 0.2, 1) var(--d) forwards; }
+#s-net .n-st { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
+#s-net .n-st.big { fill: var(--ink); }
+#s-net .n-lbl { font: 500 11px var(--mono); fill: var(--ink); text-transform: uppercase; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+.sl.end .t { text-align: center; justify-self: center; }
+.sl.end .k { justify-content: center; }
+
+.tip { position: fixed; left: 0; top: 0; z-index: 30; display: grid; gap: 0.15rem; max-width: 22rem; padding: 0.55rem 0.75rem; border-radius: 12px; background: var(--ink); color: var(--paper); pointer-events: none; font-size: 0.82rem; }
+.tip[hidden] { display: none; }
+.tip span { font: 0.7rem var(--mono); color: #bbb; }
+
+/* Handy: Folien bleiben bildschirmhoch, Grafik unter dem Text */
+@media (max-width: 800px) {
+  .view-stats { scroll-snap-type: y proximity; }
+  .sl { height: auto; min-height: 100dvh; padding: calc(env(safe-area-inset-top) + 5rem) 16px calc(env(safe-area-inset-bottom) + 2rem); }
+  .sl-in { grid-template-columns: 1fr; gap: 1.6rem; align-content: center; }
+  .sl.rev .t { order: 0; }
+  .mega b { font-size: 4.6rem; }
+  .h { font-size: 2.1rem; }
+  .n { margin-top: 1rem; min-height: 0; }
+  .s-nav { display: none; }
+  .chart-svg { max-height: 50dvh; }
+  .rk { font-size: calc(1rem + var(--s) * 1.6rem); }
+  .lane { grid-template-columns: 3.4rem 1fr 4.8rem; gap: 0.6rem; }
+  .lane > b { font-size: 1rem; }
+  .ticks { margin-left: 4rem; margin-right: 5.4rem; }
+  .mk.train { width: 40px; margin-left: -40px; }
+  .hint { margin-top: 1.4rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sl .t > *, .rk, .chip { transition: none; opacity: 1; transform: none; }
+}

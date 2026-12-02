@@ -333,7 +333,7 @@ export async function loadCity(key, w, kx, opts = {}) {
     if (++k % 250 === 0) await new Promise((r) => setTimeout(r, 0));
     if (rec[0] <= 2 || rec[7].length < 6) continue;
     fixHeight(rec, opts);
-    try { buildings.push(buildMesh(rec, toW)); } catch { /* kaputte Geometrie überspringen */ }
+    try { const m = buildMesh(rec, toW); m.gd = Math.hypot(rec[7][0], rec[7][1]); buildings.push(m); } catch { /* kaputte Geometrie überspringen */ }
   }
   const lines = (arr, off = 0) =>
     arr.map((l) => {

@@ -258,7 +258,9 @@ export function createMap(data, el) {
     else for (const no of s.thru) pathLine(b, trips[no].g);
     b.stroke();
     const list = [];
+    const rr = c.rr ?? Infinity;
     for (const bd of c.buildings) {
+      if (bd.gd > rr) continue;
       const cc = cs(bd.c[0], bd.c[1], bd.c[2]);
       if (cc[2] < NEAR) continue;
       const X = sx(cc), Y = sy(cc), pr = ((bd.rad + bd.h) * FOC) / cc[2];
@@ -386,6 +388,24 @@ export function createMap(data, el) {
     }
   }
 
+  function drawStationDots(ctx, A) {
+    const P = introP();
+    ctx.globalAlpha = A;
+    for (const s of stations.values()) {
+      if (s.introAt > P) continue;
+      const c = cs(s.w[0], s.w[1], 0);
+      if (c[2] < NEAR) continue;
+      let a = 1;
+      if (focus && s !== focus && ![...s.thru].some((no) => focus.thru.has(no))) a = 1 - 0.85 * focusK;
+      if (hoverSet.size && ![...hoverSet].some((no) => s.thru.has(no))) a *= 0.35;
+      ctx.globalAlpha = A * a;
+      ctx.beginPath();
+      if (s.terminal) { ctx.arc(sx(c), sy(c), 4.2, 0, 7); ctx.fillStyle = "#111"; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = "#fff"; ctx.stroke(); }
+      else { ctx.arc(sx(c), sy(c), 2.6, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 1.3; ctx.strokeStyle = "#111"; ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   let hits = [];
   function drawLabels(ctx) {
     hits = [];
@@ -442,9 +462,16 @@ export function createMap(data, el) {
     return null;
   }
   let lastKm = -1;
+  // Lupe um den Mauszeiger (nur Kartenübersicht): weich nachgezogen, blendet ein und aus
+  const lens = { x: 0, y: 0, tx: 0, ty: 0, k: 0, on: false };
+  const REVEAL_MS = LOW ? 2600 : 2000;
   function frame(now) {
     raf = 0;
-    const anim = !!(seq || fly) || introP() < 1;
+    const lensOn = lens.on && mode === "map" && !fly && !LOW;
+    lens.k += ((lensOn ? 1 : 0) - lens.k) * 0.12;
+    lens.x += (lens.tx - lens.x) * 0.3; lens.y += (lens.ty - lens.y) * 0.3;
+    const lensMoving = lens.k > 0.01 && (Math.abs(lens.tx - lens.x) + Math.abs(lens.ty - lens.y) > 0.3 || Math.abs((lensOn ? 1 : 0) - lens.k) > 0.01);
+    const anim = !!(seq || fly) || introP() < 1 || lensMoving;
     const shimmer = !LOW && mode !== "ride";
     // steht das Bild, reicht ein ruhiger Takt fürs Glitzern
     if (!anim && !dirty && now - lastFrame < 42) { if (shimmer) raf = requestAnimationFrame(frame); return; }
@@ -464,20 +491,32 @@ export function createMap(data, el) {
     const t = now / 1000;
     let city = cityCandidate(), ca = 0;
     if (city && typeof city.city === "object" && Math.hypot(cam.tx - city.w[0], cam.ty - city.w[1]) < 3) ca = clamp((2.6 - cam.dist) / 1.5, 0, 1);
+    // Stadt baut sich vom Bahnhof nach außen auf (weniger Arbeit beim Hineinfliegen, kein Ruck)
+    if (city && ca > 0) {
+      const c = city.city;
+      if (!c.revealT0) c.revealT0 = now;
+      const k = clamp((now - c.revealT0) / REVEAL_MS, 0, 1);
+      c.rr = k >= 1 ? Infinity : 80 + 1050 * (1 - (1 - k) ** 2);
+    } else if (city && typeof city.city === "object") city.city.revealT0 = 0;
     if (ca <= 0) city = null;
+    const revealing = !!(city && city.city.rr !== Infinity);
+    // Pixel hinter der Bahnhofsüberschrift aussparen
+    const holes = el.head && el.head.classList.contains("on") && !el.root.classList.contains("riding") ? [...el.head.children].map((e) => { const r = e.getBoundingClientRect(); return [r.left - 16, r.top - 12, r.right + 16, r.bottom + 12].map(Math.round); }) : null;
     ht.setCell(cellFor(cam.dist));
     if (ca < 1) projectSegs();
     const P = introP();
-    const key = [cam.tx, cam.ty, cam.tz, cam.dist, cam.pitch, cam.bearing].map((v) => v.toFixed(6)).join() + `|${ca.toFixed(3)}|${[...hoverSet]}|${hoverStation && hoverStation.key}|${focusK.toFixed(3)}|${P.toFixed(4)}|${ride && ride.s.toFixed(5)}|${W}x${H}|${ht.cell}|${ox.toFixed(1)}|${hy.toFixed(1)}`;
+    const key = [cam.tx, cam.ty, cam.tz, cam.dist, cam.pitch, cam.bearing].map((v) => v.toFixed(6)).join() + `|${ca.toFixed(3)}|${[...hoverSet]}|${hoverStation && hoverStation.key}|${focusK.toFixed(3)}|${P.toFixed(4)}|${ride && ride.s.toFixed(5)}|${W}x${H}|${ht.cell}|${ox.toFixed(1)}|${hy.toFixed(1)}|${city ? city.city.rr : 0}|${holes}`;
     const sh = shimmer ? [Math.sin(t * 0.8) * 0.35, Math.cos(t * 0.6) * 0.35 + (mode === "station" ? Math.sin(t * 0.45) * 0.4 : 0)] : [0, 0];
     ht.render((b) => { if (ca < 1) drawOverview(b, 1 - ca); if (city) drawCity(b, city, ca); }, key, {
       noise: LOW ? (P < 1 ? 0.2 * (1 - P) : 0) : P < 1 ? 0.3 * (1 - P) + 0.06 : 0.07,
       time: t, shift: sh,
-    }, (ctx) => { drawVectors(ctx, city, ca, t); drawLabels(ctx); });
+      lens: lens.k > 0.01 ? { x: lens.x, y: lens.y, r: 120, k: lens.k } : null, holes,
+    }, (ctx) => { drawVectors(ctx, city, ca, t); if (ca < 1) drawStationDots(ctx, 1 - ca); drawLabels(ctx); });
     // Kilometerzähler in der Überschrift läuft mit der Eröffnung
     const km = Math.round(P * totalKm);
     if (el.headKm && km !== lastKm) { lastKm = km; el.headKm.textContent = nf(km); }
-    if (anim || shimmer) raf = requestAnimationFrame(frame);
+    if (revealing) dirty = true;
+    if (anim || shimmer || revealing) raf = requestAnimationFrame(frame);
   }
 
   // ---------------- Bedienung ----------------
@@ -668,16 +707,30 @@ export function createMap(data, el) {
     return new Promise((res) => {
       if (!wipeEl) return res();
       if (fromEl) {
-        const r = fromEl.getBoundingClientRect();
-        wipeEl.innerHTML = `<div class="grow" style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px"></div>`;
+        // der schwarze Hover-Block der Zeile wird kopiert (gleiche Lage, gleicher Inhalt) und wächst:
+        // erst zur ganzen Breite, dann nach oben und unten, bis der Bildschirm schwarz ist
+        const r = fromEl.getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
+        const title = `${short(t.p.start)} → ${short(t.p.ziel)}`;
         wipeEl.className = "wipe";
-        const g = wipeEl.firstChild;
-        // erst lang ziehen, dann dick machen bis der Bildschirm bedeckt ist
-        requestAnimationFrame(() => {
-          g.style.left = "0px"; g.style.width = W + "px"; g.style.top = r.top - 6 + "px"; g.style.height = r.height + 12 + "px";
-          setTimeout(() => { g.style.top = "0px"; g.style.height = H + "px"; g.style.borderRadius = "0px"; }, 330);
-        });
-        setTimeout(res, 850);
+        wipeEl.innerHTML = `<div class="grow"><div class="g-row" style="--k:${fromEl.style.getPropertyValue("--k")};width:${r.width}px;height:${r.height}px">${fromEl.innerHTML}</div></div>
+          <div class="g-title"><span class="mono">${t.p.datum} · ${nf(t.km)} km</span><b>${title}</b></div>`;
+        const g = wipeEl.querySelector(".grow"), row = wipeEl.querySelector(".g-row"), tt = wipeEl.querySelector(".g-title");
+        if (!g.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          Object.assign(g.style, { left: 0, top: 0, width: vw + "px", height: vh + "px", borderRadius: 0 });
+          row.style.opacity = 0; tt.style.opacity = 1;
+          return setTimeout(res, 200);
+        }
+        const box = (x, y, w, h, rad) => ({ left: x + "px", top: y + "px", width: w + "px", height: h + "px", borderRadius: rad + "px" });
+        const midY = r.top + r.height / 2, band = r.height * 1.6;
+        g.animate([
+          { ...box(r.left, r.top, r.width, r.height, 10), offset: 0 },
+          { ...box(0, midY - band / 2, vw, band, 6), offset: 0.38, easing: "cubic-bezier(0.8, 0, 0.2, 1)" },
+          { ...box(0, 0, vw, vh, 0), offset: 1 },
+        ], { duration: 1050, easing: "cubic-bezier(0.65, 0, 0.35, 1)", fill: "forwards" });
+        // der Zeileninhalt fährt kurz mit und verschwindet, dann steht der Titel der Fahrt groß im Schwarz
+        row.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(24px)" }], { duration: 380, easing: "ease-in", fill: "forwards" });
+        tt.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: 760, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "forwards" });
+        setTimeout(res, 1350);
       } else {
         projectSegs();
         const pts = [];
@@ -689,9 +742,10 @@ export function createMap(data, el) {
     });
   }
   function uncover() {
-    wipeEl.innerHTML = "";
+    // die schwarze Fläche bleibt als Hintergrund der Blende, der Titel schrumpft mit dem Kreis weg
+    wipeEl.querySelectorAll(".grow, svg").forEach((x) => x.remove());
     wipeEl.className = "wipe out";
-    setTimeout(() => { if (wipeEl.className === "wipe out") wipeEl.className = "wipe"; }, 820);
+    setTimeout(() => { if (wipeEl.className === "wipe out") { wipeEl.className = "wipe"; wipeEl.innerHTML = ""; } }, 820);
   }
 
   // Karte während der Fahrt
@@ -812,16 +866,10 @@ export function createMap(data, el) {
     ride = null; mark();
     hideStation();
     el.root.classList.remove("riding");
-    if (wipeEl) wipeEl.className = "wipe";
+    if (wipeEl) { wipeEl.className = "wipe"; wipeEl.innerHTML = ""; }
     mode = "leave";
     const a = { ...cam };
     fly = { a, b: overview(), t0: performance.now(), dur: 1600, onK: (k) => { if (k > 0.5) el.root.classList.remove("station"); }, done: () => { mode = "map"; here = null; focus = null; focusK = 0; caption(); need(); } };
-    need();
-  }
-  function cycleView() {
-    if (mode !== "station" || !here) return;
-    viewIdx = (viewIdx + 1) % VIEWS.length;
-    fly = { a: { ...cam }, b: stationView(here, viewIdx), t0: performance.now(), dur: 1200 };
     need();
   }
   function hideStation() {
@@ -831,14 +879,16 @@ export function createMap(data, el) {
   // Überschrift und Abfahrtstafel des Bahnhofs
   function showStation(s) {
     const starts = trips.filter((t) => t.from === s), ends = trips.filter((t) => t.to === s), thru = trips.filter((t) => s.thru.has(t.no) && t.from !== s && t.to !== s);
-    el.head.innerHTML = `<p class="mono sh-kick">Du bist hier · ${SPOT[s.key].city}</p><h1 class="sh-name">${s.name}</h1><p class="mono sh-sub">${s.visits}× hier gewesen · ${starts.length} Abfahrten · ${ends.length} Ankünfte</p>`;
+    const [town, land = "Deutschland"] = SPOT[s.key].city.split(" · ");
+    el.head.innerHTML = `<h1 class="sh-name">${s.name}</h1><p class="sh-land">${town} · ${land}</p><p class="mono sh-sub">${s.visits}× hier gewesen · ${starts.length} Abfahrten · ${ends.length} Ankünfte</p>`;
     el.head.classList.add("on");
+    el.root.classList.add("station");
     const row = (t, kind) => {
       const other = kind === "ab" ? t.to : t.from, time = kind === "ab" ? t.p.abfahrt : t.p.ankunft;
       return `<button type="button" class="b-row" data-trip="${t.no}"><span class="b-time">${time}</span><span class="b-dest">${kind === "ab" ? "" : "von "}${other.name}</span><span class="b-train">${t.p.zuege.split(",")[0]}</span><span class="b-date">${t.p.datum.slice(0, 6)} · ${nf(t.km)} km</span><span class="b-go">▸</span></button>`;
     };
     el.card.innerHTML = `<button type="button" class="c-handle" aria-label="Karte ein- oder ausklappen"></button>
-      <div class="c-top"><button type="button" class="pill dark" id="c-back">← Karte</button><span class="c-hint">Klick ins Bild: Blick wechseln</span></div>
+      <div class="c-top"><button type="button" class="pill dark" id="c-back">← Karte</button></div>
       <div class="board">
         ${starts.length ? `<p class="b-title">Abfahrten · wohin geht's?</p>${starts.map((t) => row(t, "ab")).join("")}` : ""}
         ${ends.length ? `<p class="b-title">Ankünfte</p>${ends.map((t) => row(t, "an")).join("")}` : ""}
@@ -876,10 +926,11 @@ export function createMap(data, el) {
   }
   el.canvas.addEventListener("pointerdown", (e) => { lastInput = performance.now(); drag = { x: e.clientX, y: e.clientY, moved: 0 }; });
   el.canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse") { lens.tx = e.clientX; lens.ty = e.clientY; if (!lens.on) { lens.on = true; lens.x = e.clientX; lens.y = e.clientY; } need(); }
     if (drag) { drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
     if (mode !== "map" || fly || seq) return;
     const s = pick(e.clientX, e.clientY);
-    if (s !== hoverStation) { hoverStation = s; need(); }
+    if (s !== hoverStation) { hoverStation = s; need(); if (s && SPOT[s.key]) ensureCity(s); } // Stadt schon beim Darüberfahren vorladen
     el.tip.hidden = !s;
     if (s) {
       el.tip.innerHTML = `<b>${s.name}</b><span>${s.visits}× dort · ${s.thru.size} Fahrten${SPOT[s.key] ? " · Klick: hinein" : ""}</span>`;
@@ -903,7 +954,6 @@ export function createMap(data, el) {
     const click = drag && drag.moved < 6;
     drag = null;
     if (!click) return;
-    if (mode === "station") return cycleView();
     if (mode !== "map" || fly) return;
     const s = pick(e.clientX, e.clientY);
     if (s) return enterStation(s);
@@ -911,7 +961,7 @@ export function createMap(data, el) {
     if (nos && nos.length) playTrip(trips[nos[0]]); // mehrere Fahrten auf dem Abschnitt: die erste abspielen
   });
   el.canvas.addEventListener("pointercancel", () => (drag = null));
-  el.canvas.addEventListener("pointerleave", () => { el.tip.hidden = true; clearRoute(); if (hoverStation) { hoverStation = null; need(); } });
+  el.canvas.addEventListener("pointerleave", () => { lens.on = false; need(); el.tip.hidden = true; clearRoute(); if (hoverStation) { hoverStation = null; need(); } });
 
   let routeKey = "";
   function clearRoute() {

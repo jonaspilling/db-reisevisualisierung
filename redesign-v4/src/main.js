@@ -2,6 +2,7 @@
 import { loadData } from "./data.js";
 import { createMap } from "./map.js";
 import { createStats } from "./stats.js";
+import { cursorPixels, scramble } from "./cursor.js";
 
 const data = await loadData();
 const viewMap = document.getElementById("view-map");
@@ -26,17 +27,24 @@ const stats = createStats(data, viewStats, {
 });
 
 function go(tab, push = true) {
-  const isMap = tab !== "zahlen";
+  const isMap = tab !== "stats";
   viewMap.hidden = !isMap;
   viewStats.hidden = isMap;
-  document.body.dataset.tab = isMap ? "karte" : "zahlen";
-  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === (isMap ? "karte" : "zahlen")));
-  if (isMap) { map.show(); } else { map.hide(); stats.show(); viewStats.scrollTop = 0; }
-  if (push) history.replaceState(null, "", isMap ? "#karte" : "#zahlen");
+  document.body.dataset.tab = isMap ? "karte" : "stats";
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === (isMap ? "karte" : "stats")));
+  if (isMap) { stats.hide(); map.show(); } else { map.hide(); stats.show(); }
+  if (push) history.replaceState(null, "", isMap ? "#karte" : "#stats");
 }
-document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => go(b.dataset.tab)));
+// "Karte" setzt immer auf die normale Kartenübersicht zurück
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { go(b.dataset.tab); if (b.dataset.tab === "karte") map.home(); }));
 // Logo: immer zurück zur Kartenübersicht
 document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); go("karte"); map.home(); });
-go(location.hash === "#zahlen" ? "zahlen" : "karte", false);
-addEventListener("hashchange", () => go(location.hash === "#zahlen" ? "zahlen" : "karte", false));
+// Pixel um die Maus (überall) und Pixel-Zerfall auf dem Logo
+cursorPixels();
+const brand = document.querySelector(".brand");
+brand.addEventListener("pointerenter", () => scramble(brand));
+setTimeout(() => scramble(brand, 900), 300);
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("pointerenter", () => scramble(b, 360)));
+go(/^#(stats|zahlen)$/.test(location.hash) ? "stats" : "karte", false);
+addEventListener("hashchange", () => go(/^#(stats|zahlen)$/.test(location.hash) ? "stats" : "karte", false));
 document.body.classList.add("ready");

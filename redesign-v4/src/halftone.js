@@ -4,6 +4,7 @@
 // 2. Jedes Bild wird die Szene leicht verschoben in den Zellpuffer gezogen (Glitzern ohne Neuzeichnen) und jede
 //    Zelle als schwarzer Punkt ausgegeben, dessen Größe der Dunkelheit entspricht.
 // Scharfe Linien und Schrift kommen auf eine zweite Leinwand darüber (volle Auflösung).
+const clampI = (v, n) => (v < 0 ? 0 : v >= n ? n - 1 : v);
 const LEVELS = 14, M = 4; // Stufen der Punktgröße, Rand der Szene in Szenenpixeln (für das Verschieben)
 
 export class Halftone {
@@ -64,7 +65,9 @@ export class Halftone {
   }
   // draw(ctx): Szene in CSS-Pixeln (dunkel = Tinte); key: ändert er sich, wird neu gezeichnet;
   // shift: Verschiebung in Zellen (Glitzern); after(ctx): scharfe Ebene darüber
-  render(draw, key, { noise = 0, time = 0, shift = [0, 0] } = {}, after) {
+  // lens: { x, y, r, k } in CSS-Pixeln: um den Mauszeiger werden die Punkte vergrößert (Lupe) und dunkler
+  // holes: Rechtecke [x0, y0, x1, y1] in CSS-Pixeln, in denen keine Punkte gesetzt werden (hinter Schrift)
+  render(draw, key, { noise = 0, time = 0, shift = [0, 0], lens = null, holes = null } = {}, after) {
     if (!this.W) return;
     if (key !== this.lastKey) {
       const s = this.s;
@@ -86,10 +89,25 @@ export class Halftone {
     const u = this.u32, CW = this.cv.width, cp = this.cp, masks = this.masks, ink = this.ink;
     u.fill(this.paper);
     const tq = Math.floor(time * 6);
+    // Lupe in Zellkoordinaten
+    const cx = this.bw / this.W, cy = this.bh / this.H;
+    const lx = lens ? lens.x * cx : 0, ly = lens ? lens.y * cy : 0, lr = lens ? lens.r * cx : 0, lk = lens ? lens.k : 0;
+    const hc = holes && holes.length ? holes.map(([a, b2, c, d]) => [Math.floor(a * cx), Math.floor(b2 * cy), Math.ceil(c * cx), Math.ceil(d * cy)]) : null;
     for (let y = 0; y < this.bh; y++) {
       const row = y * cp * CW;
+      let hx = null;
+      if (hc) for (const h of hc) if (y >= h[1] && y < h[3]) (hx || (hx = [])).push(h[0], h[2]);
       for (let x = 0; x < this.bw; x++) {
-        let v = 1 - data[(y * this.bw + x) * 4] / 255;
+        if (hx) { let skip = false; for (let q = 0; q < hx.length; q += 2) if (x >= hx[q] && x < hx[q + 1]) { skip = true; break; } if (skip) continue; }
+        let v;
+        const dx = x - lx, dy = y - ly, d2 = dx * dx + dy * dy;
+        if (lk > 0.01 && d2 < lr * lr) {
+          // innen näher am Zeiger abtasten (vergrößert), nach außen weich auslaufen; dazu etwas mehr Tinte
+          const f = (1 - Math.sqrt(d2) / lr) ** 2, s = 1 - 0.55 * lk * f;
+          const sxp = Math.round(lx + dx * s), syp = Math.round(ly + dy * s);
+          v = 1 - data[(clampI(syp, this.bh) * this.bw + clampI(sxp, this.bw)) * 4] / 255;
+          v = v * (1 + 1.4 * lk * f);
+        } else v = 1 - data[(y * this.bw + x) * 4] / 255;
         if (v <= 0.01) continue;
         if (noise) {
           let h = (x * 374761393 + y * 668265263 + tq * 2147483647) | 0;
