@@ -48,7 +48,8 @@ export function createMap(data, el) {
     const vy = y1 - Cy, vz = z - cam.tz - Cz;
     return [x1, vy * cp + vz * sp, vy * sp - vz * cp];
   }
-  const sx = (c) => W / 2 + (FOC * c[0]) / c[2];
+  const OX = () => (W >= 801 && mode === "map" ? W * 0.09 : 0);
+  const sx = (c) => W / 2 + OX() + (FOC * c[0]) / c[2];
   const sy = (c) => HY() - (FOC * c[1]) / c[2];
   function frameBox([x0, y0, x1, y1], pitch, fw, fh) {
     const w = Math.max(x1 - x0, 1), h = Math.max(y1 - y0, 1);
@@ -62,7 +63,7 @@ export function createMap(data, el) {
     allBox = [x0, y0, x1, y1];
   }
   // Handy: flacher draufschauen und die Breite fast ganz nutzen
-  const overview = () => (W < 700 ? frameBox(allBox, 0.2, 0.84, 0.5) : frameBox(allBox, 0.45, 0.66, 0.6));
+  const overview = () => (W < 700 ? frameBox(allBox, 0.2, 0.84, 0.5) : frameBox(allBox, 0.45, W < 1200 ? 0.52 : 0.6, 0.62));
   function stationView(s, orbit = 0) {
     const p = SPOT[s.key];
     const W2 = (x, y) => [s.w[0] + (x / 1000) * s.kx, s.w[1] + y / 1000];
@@ -404,16 +405,15 @@ export function createMap(data, el) {
 
   // Zeitleiste: jede Fahrt ein Strich am echten Datum, Höhe = Kilometer
   const doy = (t) => { const [d, m, y] = t.p.datum.split(".").map(Number); return (new Date(y, m - 1, d) - new Date(y, 0, 1)) / 86400000; };
-  const GAPF = 0.012, pos = [];
+  const GAPF = 0.028, pos = []; // benachbarte Fahrten leicht auseinander, damit jede greifbar bleibt
   trips.forEach((t, i) => pos.push(Math.max(doy(t) / 365, i ? pos[i - 1] + GAPF : 0)));
   const bars = trips.map((t, i) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "y-bar";
-    btn.style.left = `${pos[i] * 100}%`;
-    btn.style.width = `${GAPF * 100}%`;
-    btn.style.marginLeft = `${-GAPF * 50}%`;
-    btn.style.setProperty("--h", `${8 + 40 * (t.km / longest.km)}px`);
+    // Lage (--p) und Länge (--k) als Anteile; das CSS legt fest, ob senkrecht (Desktop) oder waagerecht (Handy)
+    btn.style.setProperty("--p", pos[i]);
+    btn.style.setProperty("--k", t.km / longest.km);
     btn.style.setProperty("--i", i);
     btn.setAttribute("aria-label", `${t.p.datum}: ${nice(t.p.start)} nach ${nice(t.p.ziel)}, ${nf(t.km)} km`);
     const over = () => { hover = i; caption(tripCap(t)); showTag(i); mark(); need(); };
@@ -433,8 +433,8 @@ export function createMap(data, el) {
     if (i < 0) { tag.hidden = true; return; }
     const t = trips[i];
     tag.textContent = `${t.p.datum.slice(0, 6)} · ${nf(t.km)} km`;
-    tag.style.left = `${pos[i] * 100}%`;
-    tag.style.bottom = `calc(${8 + 40 * (t.km / longest.km)}px + 18px)`;
+    tag.style.setProperty("--p", pos[i]);
+    tag.style.setProperty("--k", t.km / longest.km);
     tag.hidden = false;
   }
   const mark = () => bars.forEach((b, i) => { b.classList.toggle("on", i === hover); b.classList.toggle("cur", play && play.t.no === i); });
@@ -716,27 +716,99 @@ export function createMap(data, el) {
       if (!drag.map && mode === "station" && !fly) { orbit += dx * 0.006; lastInput = performance.now(); need(); }
       return;
     }
-    if (mode !== "map") return;
+    if (mode !== "map" || fly || seq) return;
     const s = pick(e.clientX, e.clientY);
     if (s !== hoverStation) { hoverStation = s; need(); }
-    el.canvas.style.cursor = s ? "pointer" : mode === "station" ? "grab" : "default";
     el.tip.hidden = !s;
     if (s) {
       const n = trips.filter((t) => t.p.halte.includes(s.key)).length;
       el.tip.innerHTML = `<b>${s.name}</b><span>${s.visits}× dort · ${n} Fahrten${SPOT[s.key] ? " · Klick: hinein" : ""}</span>`;
       el.tip.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 14}px)`;
     }
+    // sonst: liegt der Zeiger auf einer Strecke?
+    const t = s || e.pointerType !== "mouse" ? null : pickTrip(e.clientX, e.clientY);
+    if ((t ? t.no : -1) !== routeHover) {
+      routeHover = t ? t.no : -1;
+      hover = routeHover;
+      if (t) { caption(tripCap(t)); showTag(t.no); } else { caption(); showTag(-1); }
+      mark();
+      need();
+    }
+    el.fact.classList.toggle("on", !!t);
+    if (t) {
+      el.fact.innerHTML = factHTML(t);
+      const x = e.clientX + 18 + 250 > W ? e.clientX - 18 - 250 : e.clientX + 18;
+      const y = clamp(e.clientY - 40, 70, H - 260);
+      el.fact.style.transform = `translate(${x}px, ${y}px)`;
+    }
+    el.canvas.style.cursor = s || t ? "pointer" : "default";
   });
   const up = (e) => {
     if (drag && drag.map && drag.moved < 5 && mode === "map") {
       const s = pick(e.clientX, e.clientY);
       if (s) enterStation(s);
+      else if (routeHover >= 0) { const t = trips[routeHover]; clearRoute(); playTrip(t); }
     }
     drag = null;
   };
   el.canvas.addEventListener("pointerup", up);
   el.canvas.addEventListener("pointercancel", () => (drag = null));
-  el.canvas.addEventListener("pointerleave", () => { el.tip.hidden = true; if (hoverStation) { hoverStation = null; need(); } });
+  el.canvas.addEventListener("pointerleave", () => { el.tip.hidden = true; clearRoute(); if (hoverStation) { hoverStation = null; need(); } });
+
+  // ---------------- Strecken anfahren: Treffer und Fakten ----------------
+  let routeHover = -1;
+  function clearRoute() {
+    el.fact.classList.remove("on");
+    if (routeHover >= 0) { routeHover = -1; hover = -1; caption(); showTag(-1); mark(); need(); }
+  }
+  // nächste Strecke im Bild (Abstand zum Linienzug in Pixeln)
+  function pickTrip(X, Y) {
+    const P = introP();
+    let best = null, bd = 9;
+    for (const t of trips) {
+      if (clamp((P * totalKm - t.kmBefore) / t.km, 0, 1) < 1) continue;
+      let px = null, py = null;
+      for (let i = 0; i < t.g.length; i += 4) {
+        const c = cs(t.g[i], t.g[i + 1], 0);
+        if (c[2] < NEAR) { px = null; continue; }
+        const qx = sx(c), qy = sy(c);
+        if (px !== null) {
+          const dx = qx - px, dy = qy - py, l2 = dx * dx + dy * dy || 1e-9;
+          const k = clamp(((X - px) * dx + (Y - py) * dy) / l2, 0, 1);
+          const d = Math.hypot(px + dx * k - X, py + dy * k - Y);
+          if (d < bd) { bd = d; best = t; }
+        }
+        px = qx; py = qy;
+      }
+    }
+    return best;
+  }
+  // Fakten aus deinen Daten zu einer Fahrt
+  const byLen = trips.slice().sort((a, b) => b.km - a.km);
+  const speed = (t) => t.km / (t.minutes / 60);
+  const bySpeed = trips.slice().sort((a, b) => speed(b) - speed(a));
+  const DAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+  function factHTML(t) {
+    const rankLen = byLen.indexOf(t) + 1, rankSpeed = bySpeed.indexOf(t) + 1;
+    const share = (t.km / totalKm) * 100;
+    const stops = Math.max(0, t.p.halte.length - 2);
+    const same = trips.filter((x) => [x.p.start, x.p.ziel].sort().join() === [t.p.start, t.p.ziel].sort().join()).length;
+    const fun = rankLen === 1 ? "Meine längste Fahrt des Jahres."
+      : rankSpeed === 1 ? "Meine schnellste Fahrt des Jahres."
+      : same > 1 ? `Diese Strecke bin ich ${same}× gefahren.`
+      : `Platz ${rankLen} von ${trips.length} nach Länge, Platz ${rankSpeed} nach Tempo.`;
+    return `
+      <p class="f-kick">${DAYS[new Date(t.t0).getDay()]}, ${t.p.datum} · ${t.p.abfahrt}–${t.p.ankunft}</p>
+      <p class="f-route">${nice(t.p.start)} → ${nice(t.p.ziel)}</p>
+      <div class="f-grid">
+        <div><b>${nf(t.km)} km</b><span>Strecke</span></div>
+        <div><b>${hm(t.minutes)}</b><span>Fahrzeit</span></div>
+        <div><b>${nf(speed(t))} km/h</b><span>im Schnitt</span></div>
+        <div><b>${nf(share, 1)} %</b><span>meines Jahres</span></div>
+      </div>
+      <p class="f-fun">${fun} ${stops} Halte unterwegs · ${t.p.zuege}.</p>
+      <p class="f-hint">Klick: mitfahren</p>`;
+  }
   el.canvas.addEventListener("wheel", (e) => {
     if (mode !== "station" || fly) return;
     e.preventDefault();

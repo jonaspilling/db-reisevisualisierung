@@ -14,6 +14,7 @@ const map = createMap(data, {
   track: document.getElementById("ytrack"),
   card: document.getElementById("card"),
   tip: document.getElementById("tip"),
+  fact: document.getElementById("fact"),
 });
 const stats = createStats(data, viewStats, {
   onStation: (key) => { go("karte"); if (key) setTimeout(() => map.enterStation(key), 350); },

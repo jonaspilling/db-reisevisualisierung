@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --ink: #111;
   --ink-2: #6b6b6b; /* kleine Texte: Kontrast 5,3:1 */
   --ink-3: #c4c4c4; /* nur Deko (leere Punkte, Rahmen) */
@@ -89,58 +89,67 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .c-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
 .c-hint { font: 0.66rem var(--mono); color: var(--ink-2); text-transform: uppercase; }
 
-/* Zeitleiste: schwebende Karte, jede Fahrt eine abgerundete Säule (Höhe = Kilometer) */
+/* Zeitleiste. Desktop: schmale senkrechte Leiste links unter der Überschrift (Monate von oben nach unten,
+   jede Fahrt ein waagerechter Strich, Länge = Kilometer). Handy: schlanker Streifen unten, ohne Kasten. */
 .year {
-  position: absolute; left: 50%; bottom: var(--pad); transform: translateX(-50%);
-  width: min(54rem, calc(100vw - 2 * var(--pad)));
-  padding: 0.85rem 1.1rem 0.7rem;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 18px 40px rgba(0, 0, 0, 0.07);
+  position: absolute;
+  left: var(--pad);
+  top: calc(var(--pad) + 15.5rem);
+  bottom: calc(var(--pad) + 1rem);
+  width: 15.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
 }
-.y-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-.y-hint { font-size: 0.64rem; text-transform: uppercase; color: var(--ink-2); animation: nudge 2.4s ease-in-out 3; }
-@keyframes nudge { 50% { color: var(--ink); transform: translateX(3px); } }
-.y-cap { margin: 0.55rem 0 0.4rem; min-height: 1.3em; font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.y-cap b { font-weight: 500; }
-.y-track {
-  position: relative; height: 62px; margin-top: 0.2rem;
-  border-bottom: 1px solid var(--ink);
-  /* Monatsraster */
-  background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px calc(100% / 12));
-  cursor: pointer;
+.y-hint { margin: 0; font-size: 0.62rem; text-transform: uppercase; color: var(--ink-2); }
+.y-axis { flex: 1; display: grid; grid-template-columns: 2.3rem 1fr; min-height: 0; max-height: 30rem; }
+.y-months { display: flex; flex-direction: column; justify-content: space-between; font-size: 0.6rem; color: var(--ink-2); text-transform: uppercase; }
+.y-track { position: relative; border-left: 1px solid var(--ink); cursor: pointer; }
+.y-bar {
+  position: absolute; left: 0; top: calc(var(--p) * 100%); width: 100%; height: 12px; margin-top: -6px;
+  padding: 0; border: 0; background: transparent;
 }
-.y-bar { position: absolute; bottom: 0; height: 62px; padding: 0; border: 0; background: transparent; }
 .y-bar::after {
-  content: ""; position: absolute; left: calc(50% - 3px); width: 6px; bottom: 0; height: var(--h);
-  border-radius: 3px 3px 0 0;
-  background: #c9c9c9;
-  transform-origin: bottom;
-  animation: grow 700ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
-  animation-delay: calc(var(--i) * 45ms + 300ms);
+  content: ""; position: absolute; left: 0; top: 4px; height: 4px; width: calc(8px + 118px * var(--k));
+  border-radius: 0 3px 3px 0; background: #c9c9c9;
+  transform-origin: left; animation: growx 700ms cubic-bezier(0.2, 1.2, 0.4, 1) both; animation-delay: calc(var(--i) * 45ms + 300ms);
   transition: background-color 160ms, transform 220ms cubic-bezier(0.2, 1.3, 0.4, 1), opacity 160ms;
 }
 .y-bar::before {
-  /* Punkt oben auf der Säule */
-  content: ""; position: absolute; left: calc(50% - 4px); bottom: calc(var(--h) + 3px); width: 8px; height: 8px; border-radius: 50%;
+  content: ""; position: absolute; top: 2px; left: calc(10px + 118px * var(--k)); width: 8px; height: 8px; border-radius: 50%;
   background: var(--ink); transform: scale(0); transition: transform 220ms cubic-bezier(0.2, 1.3, 0.4, 1);
 }
-@keyframes grow { from { transform: scaleY(0); } }
+@keyframes growx { from { transform: scaleX(0); } }
 .y-track:hover .y-bar:not(.on)::after { opacity: 0.45; }
-.y-bar:hover::after, .y-bar:focus-visible::after, .y-bar.on::after, .y-bar.cur::after { background: var(--ink); opacity: 1; transform: scaleX(1.35); }
+.y-bar:hover::after, .y-bar:focus-visible::after, .y-bar.on::after, .y-bar.cur::after { background: var(--ink); opacity: 1; transform: scaleY(1.5); }
 .y-bar.on::before, .y-bar:focus-visible::before, .y-bar.cur::before { transform: scale(1); }
 .y-bar:focus-visible { outline: none; }
 .y-tag {
-  position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%);
-  padding: 0.25rem 0.55rem; border-radius: 99px; background: var(--ink); color: var(--paper);
-  font-size: 0.66rem; white-space: nowrap; pointer-events: none; z-index: 2;
+  position: absolute; left: calc(26px + 118px * var(--k)); top: calc(var(--p) * 100%); transform: translateY(-50%);
+  padding: 0.22rem 0.5rem; border-radius: 99px; background: var(--ink); color: var(--paper);
+  font-size: 0.64rem; white-space: nowrap; pointer-events: none; z-index: 2;
 }
 .y-tag[hidden] { display: none; }
-.y-months { display: flex; justify-content: space-between; margin-top: 0.35rem; font-size: 0.62rem; color: var(--ink-2); text-transform: uppercase; }
-.y-months span { flex: 1; }
+.y-cap { margin: 0; min-height: 3.2em; font-size: 0.7rem; line-height: 1.5; }
+.y-cap b { font-weight: 500; }
+.y-go { margin-top: 0.3rem; padding: 0.3rem 0.7rem; font: 500 0.72rem var(--font); }
 
+/* Fakten-Karte beim Darüberfahren über eine Strecke auf der Karte */
+.fact {
+  position: fixed; left: 0; top: 0; z-index: 25; width: 15.5rem; padding: 0.9rem 1rem;
+  border-radius: 18px; background: var(--ink); color: var(--paper); pointer-events: none;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
+  opacity: 0; transition: opacity 150ms;
+}
+.fact.on { opacity: 1; }
+.fact p { margin: 0; }
+.f-kick { font: 500 0.6rem var(--mono); text-transform: uppercase; color: #9a9a9a; }
+.f-route { margin: 0.25rem 0 0.7rem !important; font-size: 1.05rem; font-weight: 500; letter-spacing: -0.03em; line-height: 1.15; }
+.f-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.8rem; }
+.f-grid b { display: block; font-size: 1.1rem; font-weight: 500; letter-spacing: -0.03em; }
+.f-grid span { font: 0.58rem var(--mono); text-transform: uppercase; color: #9a9a9a; }
+.f-fun { margin-top: 0.7rem !important; padding-top: 0.6rem; border-top: 1px solid #333; font-size: 0.78rem; line-height: 1.4; color: #ddd; }
+.f-hint { margin-top: 0.5rem !important; font: 0.6rem var(--mono); text-transform: uppercase; color: #9a9a9a; }
 /* ---------- Zahlen ---------- */
 .view-stats { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; scroll-behavior: smooth; }
 .view-stats > section { max-width: 76rem; margin: 0 auto; padding: 0 var(--pad); }
@@ -240,10 +249,26 @@ svg.dots .ring.on .d { transform: scale(1.5); }
   .map-head { top: calc(env(safe-area-inset-top) + 4.2rem); }
   .m-h1 { font-size: 2rem; }
   .m-sub { font-size: 0.62rem; }
-  .year { bottom: calc(env(safe-area-inset-bottom) + 10px); padding: 0.7rem 0.8rem 0.6rem; border-radius: 18px; }
-  .y-hint { font-size: 0.58rem; }
-  .y-cap { white-space: normal; min-height: 3.2em; font-size: 0.7rem; line-height: 1.5; }
+  /* Zeitleiste als schlanker Streifen unten, weicher Übergang ins Weiß */
+  .year {
+    top: auto; left: 0; right: 0; bottom: 0; width: auto;
+    padding: 1.6rem 16px calc(env(safe-area-inset-bottom) + 10px);
+    gap: 0.4rem;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 30%);
+  }
+  .y-axis { display: flex; flex-direction: column-reverse; gap: 0.3rem; max-height: none; flex: none; }
+  .y-months { flex-direction: row; }
   .y-months span:nth-child(even) { visibility: hidden; }
+  .y-track { height: 40px; border-left: 0; border-bottom: 1px solid var(--ink); }
+  .y-bar { left: calc(var(--p) * 100%); top: 0; width: 12px; height: 40px; margin: 0 0 0 -6px; }
+  .y-bar::after { left: 4px; top: auto; bottom: 0; width: 4px; height: calc(6px + 30px * var(--k)); border-radius: 3px 3px 0 0; transform-origin: bottom; animation-name: grow; }
+  .y-bar::before { left: 2px; top: auto; bottom: calc(9px + 30px * var(--k)); }
+  .y-bar:hover::after, .y-bar.on::after, .y-bar.cur::after { transform: scaleX(1.5); }
+  @keyframes grow { from { transform: scaleY(0); } }
+  .y-tag { left: calc(var(--p) * 100%); top: auto; bottom: calc(100% + 4px); transform: translateX(-50%); }
+  .y-cap { order: -1; min-height: 2.8em; }
+  .y-hint { order: -2; font-size: 0.56rem; }
+  .fact { display: none; }
 
   /* Bahnhofskarte als Bottom-Sheet */
   .card {
