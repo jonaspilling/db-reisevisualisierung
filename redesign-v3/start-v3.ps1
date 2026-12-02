@@ -1,4 +1,5 @@
-# Startet die V3 auf http://localhost:5176 (kein Build nötig, nur ein kleiner Webserver)
+# Startet die V3 als Live-Version auf http://localhost:5176
+# Jede Änderung an den Dateien lädt den Browser automatisch neu (kein Neustart nötig).
 Set-Location $PSScriptRoot
-Start-Process "http://localhost:5176"
-python -m http.server 5176 --bind 127.0.0.1
+if (-not (Test-Path node_modules)) { npm install }
+npm run dev
