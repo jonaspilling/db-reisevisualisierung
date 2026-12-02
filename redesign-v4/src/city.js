@@ -321,19 +321,27 @@ function fixHeight(rec, opts) {
   }
 }
 
-export async function loadCity(key, w, kx, opts = {}) {
+// Zuerst nur der Kern um den Bahnhof (sofort sichtbar), der Rest der Stadt wird danach in kleinen Portionen im
+// Leerlauf nachgebaut (onGrow meldet jede Portion), damit Ein- und Ausfahrten nicht stocken.
+const CORE_M = 650;
+export async function loadCity(key, w, kx, opts = {}, onGrow) {
   const r = await fetch(`data/city/${file(key)}.json`);
   if (!r.ok) return null;
   const d = await r.json();
   const toW = (x, y) => [w[0] + (x / 1000) * kx, w[1] + y / 1000];
-  // Netze in Portionen bauen, damit laufende Kamerafahrten nicht stocken
+  const recs = d.b.filter((rec) => rec[0] > 2 && rec[7].length >= 6).map((rec) => [Math.hypot(rec[7][0], rec[7][1]), rec]).sort((a, b) => a[0] - b[0]);
   const buildings = [];
-  let k = 0;
-  for (const rec of d.b) {
-    if (++k % 250 === 0) await new Promise((r) => setTimeout(r, 0));
-    if (rec[0] <= 2 || rec[7].length < 6) continue;
+  let i = 0;
+  const buildOne = () => {
+    const [gd, rec] = recs[i++];
     fixHeight(rec, opts);
-    try { const m = buildMesh(rec, toW); m.gd = Math.hypot(rec[7][0], rec[7][1]); buildings.push(m); } catch { /* kaputte Geometrie überspringen */ }
+    try { const m = buildMesh(rec, toW); m.gd = gd; buildings.push(m); } catch { /* kaputte Geometrie überspringen */ }
+  };
+  // Kern in kurzen Portionen (laufende Kamerafahrten stocken nicht)
+  let t0 = performance.now();
+  while (i < recs.length && recs[i][0] < CORE_M) {
+    buildOne();
+    if (performance.now() - t0 > 6) { await new Promise((r) => setTimeout(r, 0)); t0 = performance.now(); }
   }
   const lines = (arr, off = 0) =>
     arr.map((l) => {
@@ -348,7 +356,16 @@ export async function loadCity(key, w, kx, opts = {}) {
     const conv = (ring) => { const m = ring.length / 2, g = new Float64Array(m * 2); for (let i = 0; i < m; i++) { const [X, Y] = toW(ring[2 * i], ring[2 * i + 1]); g[2 * i] = X; g[2 * i + 1] = Y; } return g; };
     return [conv(o), ...hs.map(conv)];
   });
-  return { axis: d.axis, r: d.r, buildings, raw: d, road: lines(d.road, 1), rail: lines(d.rail), water: lines(d.water), wa: areas, toW };
+  const city = { axis: d.axis, r: d.r, buildings, raw: d, road: lines(d.road, 1), rail: lines(d.rail), water: lines(d.water), wa: areas, toW, complete: i >= recs.length };
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 16));
+  const more = () => {
+    const s = performance.now();
+    while (i < recs.length && performance.now() - s < 2.5) buildOne();
+    onGrow && onGrow();
+    if (i < recs.length) idle(more, { timeout: 120 }); else city.complete = true;
+  };
+  if (i < recs.length) idle(more, { timeout: 250 });
+  return city;
 }
 
 // Der Bahnhof selbst: alle als Bahnhof gekennzeichneten Gebäude in der Nähe; dazu Mitte, Achsen und Ausdehnung
