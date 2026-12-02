@@ -68,7 +68,7 @@ export function createMap(data, el) {
     const p = SPOT[s.key];
     const W2 = (x, y) => [s.w[0] + (x / 1000) * s.kx, s.w[1] + y / 1000];
     const [dx, dy] = W2(...p.door), [cx2, cy2] = W2(...p.cam);
-    return { tx: dx, ty: dy, tz: 0.01, dist: 0.6, pitch: 0.92, bearing: Math.atan2(-(cx2 - dx), -(cy2 - dy)) + orbit };
+    return { tx: s.w[0], ty: s.w[1], tz: 0.01, dist: 0.95, pitch: 0.9, bearing: Math.atan2(-(cx2 - dx), -(cy2 - dy)) };
   }
   function tween(a, b, k) {
     const e = ease(k), o = {};
@@ -214,6 +214,7 @@ export function createMap(data, el) {
     }
     list.sort((p, q) => q[1] - p[1]);
     const V3 = (bd, i) => cs(bd.V[3 * i], bd.V[3 * i + 1], bd.V[3 * i + 2]);
+    const roofs = []; // Dachflächen des Bahnhofs: nach dem Zug noch einmal halbtransparent darüber
     for (const [bd] of list) {
       const P = new Array(bd.V.length / 3);
       let ok = true;
@@ -238,6 +239,7 @@ export function createMap(data, el) {
         f.i.forEach((i, k) => (k ? b.lineTo(sx(P[i]), sy(P[i])) : b.moveTo(sx(P[i]), sy(P[i]))));
         b.closePath();
         b.fill();
+        if (bd.station && f.kind !== 0) roofs.push([f, P, ink]);
         // Kanten des Bahnhofs leicht dunkler (gibt Kontur im Raster)
         if (bd.station) {
           b.strokeStyle = gray(Math.min(1, ink + 0.35)); b.lineWidth = 2; b.stroke();
@@ -253,7 +255,27 @@ export function createMap(data, el) {
       }
     }
     b.globalAlpha = 1;
-    if (ride) drawTrain(b, ride.t, ride.s);
+    if (ride) {
+      drawTrain(b, ride.t, ride.s);
+      // Hallendächer über den Zug legen: er scheint unter der Halle nur noch durch, statt hineinzuklippen
+      b.globalAlpha = 0.72;
+      for (const [f, P, ink] of roofs) {
+        b.fillStyle = gray(ink);
+        b.strokeStyle = gray(Math.min(1, ink + 0.35));
+        b.lineWidth = 2;
+        b.beginPath();
+        f.i.forEach((i, k) => (k ? b.lineTo(sx(P[i]), sy(P[i])) : b.moveTo(sx(P[i]), sy(P[i]))));
+        b.closePath();
+        b.fill();
+        b.stroke();
+        if (f.lines) {
+          b.strokeStyle = gray(Math.min(1, ink + 0.5)); b.lineWidth = 1.3; b.beginPath();
+          for (const [p, q] of f.lines) { b.moveTo(sx(P[p]), sy(P[p])); b.lineTo(sx(P[q]), sy(P[q])); }
+          b.stroke();
+        }
+      }
+      b.globalAlpha = 1;
+    }
   }
 
   // ---------------- Beschriftungen (scharf, über dem Raster) ----------------
@@ -365,8 +387,7 @@ export function createMap(data, el) {
       if (k >= 1) { const d = fly.done; fly = null; d && d(); }
     } else if (mode === "station" && here && !drag) {
       // langsam um den Bahnhof kreisen, wenn man nichts tut (auf schwachen Geräten nicht)
-      if (!LOW && now - lastInput > 2500) orbit += 0.0016;
-      Object.assign(cam, stationView(here, orbit), { dist: cam.dist });
+      Object.assign(cam, stationView(here));
     }
     setup();
     const t = now / 1000;
@@ -386,7 +407,7 @@ export function createMap(data, el) {
       after: (ctx) => { drawVectors(ctx, city, t); drawLabels(ctx); },
     });
     const busy = fly || seq || introP() < 1;
-    if (busy || (mode === "station" && !LOW)) need();
+    if (busy) need();
   }
 
   // ---------------- Bedienung ----------------
@@ -416,6 +437,8 @@ export function createMap(data, el) {
     btn.style.setProperty("--k", t.km / longest.km);
     btn.style.setProperty("--i", i);
     btn.setAttribute("aria-label", `${t.p.datum}: ${nice(t.p.start)} nach ${nice(t.p.ziel)}, ${nf(t.km)} km`);
+    const short = (s) => nice(s).replace(/ (Hbf|Europe|Südkreuz)$/, "").replace(" (Main)", "");
+    btn.innerHTML = `<span class="yr-d">${t.p.datum.slice(0, 5)}</span><span class="yr-r">${short(t.p.start)} → ${short(t.p.ziel)}</span><span class="yr-l"></span><span class="yr-k">${nf(t.km)}</span>`;
     const over = () => { hover = i; caption(tripCap(t)); showTag(i); mark(); need(); };
     const out = () => { if (hover === i) { hover = -1; caption(play ? tripCap(play.t) : undefined); showTag(-1); mark(); need(); } };
     btn.addEventListener("pointerenter", over);
@@ -526,9 +549,16 @@ export function createMap(data, el) {
     const L = t.len, s0 = 0.17, s1 = s0 + 0.57, s2 = s1 + 1.0, sB = Math.max(s2, L - 1.6), sC = L - 0.6;
     const fr = frameBox(t.bbox, 0.45, 0.5, 0.42);
     const at = (s) => { ride.s = s; play.k = clamp(s / L, 0, 1); liveCard(t, s / L); };
+    // aus der Karte: die gewählte Strecke dehnt sich zu einer schwarzen Fläche, dahinter Schnitt zum Zug
+    if (mode === "map") {
+      await wipe(t, true);
+      if (my !== epoch) return;
+      Object.assign(cam, followView(t, s0));
+    }
     const c0 = { ...cam };
+    const fromMap = c0.dist < 1 ? false : true;
     const steps1 = [
-      { dur: mode === "map" ? 2200 : 1000, dyn: (k) => tween(c0, followView(t, s0), k) },
+      { dur: fromMap ? 2200 : 300, dyn: (k) => tween(c0, followView(t, s0), k) },
       { dur: 2600, dyn: (k) => { const s = s0 + 0.57 * k ** 2.4; at(s); return followView(t, s); } },
       { dur: 2800, dyn: (k) => { const s = s1 + (s2 - s1) * k; at(s); return tween(followView(t, s), fr, k ** 1.6); } },
       { dur: clamp(1400 + t.km * 3.3, 1800, 4500), dyn: (k) => { at(s2 + (sB - s2) * k); return fr; } },
@@ -537,6 +567,7 @@ export function createMap(data, el) {
     ];
     mode = "ride";
     showRideCard(t);
+    wipe(t, false);
     if (!(await run(steps1))) return;
     const c1 = { ...cam }, sv = stationView(t.to);
     if (!(await run([{ dur: 1500, dyn: (k) => tween(c1, sv, k) }]))) return;
@@ -557,6 +588,24 @@ export function createMap(data, el) {
     el.card.classList.toggle("min", min);
     el.card.querySelector(".c-handle").addEventListener("click", () => el.card.classList.toggle("min"));
     el.card.classList.add("on");
+  }
+  // Wischblende: die Strecke (als SVG-Linie über der Karte) wird immer dicker, bis alles schwarz ist; dann
+  // zieht sich das Schwarz kreisförmig zum Zug hin auf
+  const wipeEl = document.getElementById("wipe");
+  function wipe(t, cover) {
+    return new Promise((res) => {
+      if (!wipeEl) return res();
+      if (cover) {
+        const pts = [];
+        for (let i = 0; i < t.g.length; i += 6) { const c = cs(t.g[i], t.g[i + 1], 0); if (c[2] > NEAR) pts.push(`${sx(c).toFixed(1)},${sy(c).toFixed(1)}`); }
+        wipeEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts.join(" ")}" /></svg>`;
+        wipeEl.className = "wipe in";
+        setTimeout(res, 750);
+      } else {
+        wipeEl.className = "wipe out";
+        setTimeout(() => { wipeEl.className = "wipe"; wipeEl.innerHTML = ""; res(); }, 800);
+      }
+    });
   }
   function showRideCard(t) {
     el.card.innerHTML = `<button type="button" class="c-handle" aria-label="Karte ein- oder ausklappen"></button>
@@ -692,7 +741,7 @@ export function createMap(data, el) {
         <div><b>${ends}</b><span>angekommen</span></div>
       </div>
       <p class="c-sub mono">Fahrten über diesen Bahnhof · Klick: mitfahren</p><ul class="c-list">${mine.map((t) => `<li><button type="button" data-trip="${t.no}"><span>${t.p.datum.slice(0, 6)}</span><b>${nice(t.p.start)} → ${nice(t.p.ziel)}</b><i>${nf(t.km)} km ▸</i></button></li>`).join("")}</ul>
-      <div class="c-row"><button type="button" class="pill dark" id="c-back">← Zur Karte</button><span class="c-hint">Ziehen dreht die Stadt</span></div>`;
+      <div class="c-row"><button type="button" class="pill dark" id="c-back">← Zur Karte</button><span class="c-hint">Bahnhof · fester Blick</span></div>`;
     el.card.querySelector("#c-back").addEventListener("click", () => leaveStation());
     el.card.querySelectorAll("[data-trip]").forEach((b) => b.addEventListener("click", () => playTrip(trips[Number(b.dataset.trip)])));
     cardOn(W < 700);
@@ -713,7 +762,7 @@ export function createMap(data, el) {
       const dx = e.clientX - drag.x;
       drag.moved += Math.abs(dx);
       drag.x = e.clientX;
-      if (!drag.map && mode === "station" && !fly) { orbit += dx * 0.006; lastInput = performance.now(); need(); }
+      // am Bahnhof ist die Kamera fest (kein Drehen mit der Maus)
       return;
     }
     if (mode !== "map" || fly || seq) return;
@@ -764,7 +813,7 @@ export function createMap(data, el) {
   // nächste Strecke im Bild (Abstand zum Linienzug in Pixeln)
   function pickTrip(X, Y) {
     const P = introP();
-    let best = null, bd = 9;
+    let best = null, bd = 20;
     for (const t of trips) {
       if (clamp((P * totalKm - t.kmBefore) / t.km, 0, 1) < 1) continue;
       let px = null, py = null;
@@ -810,7 +859,7 @@ export function createMap(data, el) {
       <p class="f-hint">Klick: mitfahren</p>`;
   }
   el.canvas.addEventListener("wheel", (e) => {
-    if (mode !== "station" || fly) return;
+    return; // kein Zoomen am Bahnhof
     e.preventDefault();
     cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0012), 0.12, 0.9);
     lastInput = performance.now();

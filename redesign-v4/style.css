@@ -150,6 +150,45 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .f-grid span { font: 0.58rem var(--mono); text-transform: uppercase; color: #9a9a9a; }
 .f-fun { margin-top: 0.7rem !important; padding-top: 0.6rem; border-top: 1px solid #333; font-size: 0.78rem; line-height: 1.4; color: #ddd; }
 .f-hint { margin-top: 0.5rem !important; font: 0.6rem var(--mono); text-transform: uppercase; color: #9a9a9a; }
+/* Desktop: Zeitleiste als Fahrtenliste (große Klickflächen) */
+@media (min-width: 801px) {
+  .year { width: 19rem; }
+  .y-axis { display: block; max-height: none; flex: none; }
+  .y-months { display: none; }
+  .y-track { border-left: 0; display: grid; gap: 2px; }
+  .y-bar {
+    position: relative; top: auto; left: auto; margin: 0; width: 100%; height: auto;
+    display: grid; grid-template-columns: 2.6rem 8.4rem 1fr 2.4rem; align-items: center; gap: 0.5rem;
+    padding: 0.42rem 0.55rem; border-radius: 10px; text-align: left;
+    font: 0.72rem var(--mono); color: var(--ink-2);
+    animation: rowin 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i) * 35ms + 300ms);
+    transition: background-color 150ms, color 150ms, transform 200ms;
+  }
+  .y-bar::before, .y-bar::after { display: none; }
+  .yr-r { font: 500 0.8rem var(--font); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .yr-l { height: 3px; border-radius: 3px; background: #cfcfcf; width: calc(var(--k) * 100%); transition: background-color 150ms; }
+  .yr-k { text-align: right; }
+  .y-bar:hover, .y-bar.on, .y-bar:focus-visible { background: var(--ink); color: #bbb; transform: translateX(4px); }
+  .y-bar:hover .yr-r, .y-bar.on .yr-r, .y-bar:focus-visible .yr-r { color: #fff; }
+  .y-bar:hover .yr-l, .y-bar.on .yr-l, .y-bar:focus-visible .yr-l { background: #fff; }
+  .y-track:hover .y-bar:not(:hover):not(.on) { opacity: 0.55; }
+  .y-tag { display: none; }
+  .y-cap { display: none; }
+}
+@keyframes rowin { from { opacity: 0; transform: translateX(-10px); } }
+.yr-d, .yr-r, .yr-l, .yr-k { pointer-events: none; }
+@media (max-width: 800px) { .yr-d, .yr-r, .yr-l, .yr-k { display: none; } }
+
+/* Wischblende zwischen Karte und Zug */
+.wipe { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+.wipe svg { width: 100%; height: 100%; display: block; }
+.wipe polyline { fill: none; stroke: #111; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; }
+.wipe.in polyline { animation: fatten 750ms cubic-bezier(0.6, 0, 0.3, 1) forwards; }
+@keyframes fatten { 60% { stroke-width: 120; } to { stroke-width: 3000; } }
+.wipe.out { background: #111; animation: open 800ms cubic-bezier(0.5, 0, 0.2, 1) forwards; }
+.wipe.out svg { display: none; }
+@keyframes open { from { clip-path: circle(150% at 50% 50%); } to { clip-path: circle(0% at 50% 50%); } }
+
 /* ---------- Zahlen ---------- */
 .view-stats { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; scroll-behavior: smooth; }
 .view-stats > section { max-width: 76rem; margin: 0 auto; padding: 0 var(--pad); }
