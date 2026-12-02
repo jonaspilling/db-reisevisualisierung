@@ -376,8 +376,12 @@ export function createMap(data, el) {
   // ---------------- Schleife ----------------
   let raf = 0, active = true;
   const need = () => { if (!raf && active) raf = requestAnimationFrame(frame); };
+  let lastFrame = 0;
   function frame(now) {
     raf = 0;
+    // schwache Geräte: im Stand nur etwa 24 Bilder pro Sekunde
+    if (LOW && mode === "station" && !fly && !seq && now - lastFrame < 40) { need(); return; }
+    lastFrame = now;
     if (seq) stepSeq(now);
     else if (fly) {
       const k = clamp((now - fly.t0) / fly.dur, 0, 1);
@@ -386,8 +390,13 @@ export function createMap(data, el) {
       if (fly.switchAt && k >= fly.switchAt && mode === "station") { mode = "map"; here = null; el.root.classList.remove("station"); }
       if (k >= 1) { const d = fly.done; fly = null; d && d(); }
     } else if (mode === "station" && here && !drag) {
-      // langsam um den Bahnhof kreisen, wenn man nichts tut (auf schwachen Geräten nicht)
-      Object.assign(cam, stationView(here));
+      // Schweben: die Kamera hebt und senkt sich ganz leicht, dadurch wandern die Rasterpunkte und es glitzert.
+      // Die Bewegung blendet sich nach dem Ankommen weich ein (keine Sprünge).
+      const v = stationView(here), s = (now - lastInput) / 1000, a = clamp((s - 0.3) / 2.5, 0, 1) ** 2;
+      v.pitch += a * (Math.sin(s * 0.55) * 0.035 + Math.sin(s * 0.23) * 0.015);
+      v.dist *= 1 + a * Math.sin(s * 0.37) * 0.035;
+      v.bearing += a * Math.sin(s * 0.17) * 0.02;
+      Object.assign(cam, v);
     }
     setup();
     const t = now / 1000;
@@ -407,7 +416,7 @@ export function createMap(data, el) {
       after: (ctx) => { drawVectors(ctx, city, t); drawLabels(ctx); },
     });
     const busy = fly || seq || introP() < 1;
-    if (busy) need();
+    if (busy || (mode === "station" && active)) need();
   }
 
   // ---------------- Bedienung ----------------
