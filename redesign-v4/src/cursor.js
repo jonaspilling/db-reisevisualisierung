@@ -90,3 +90,52 @@ export function scramble(el, dur = 520) {
   };
   requestAnimationFrame(step);
 }
+
+// Feines Rauschen über der ganzen Seite, wie beim Laden der Karte: vereinzelte kleine Pixel auf dem 4-px-Raster,
+// die langsam kommen und gehen. "difference": auf Weiß schwarz, auf Schwarz weiß.
+export function grain({ density = 0.0035, fps = 10 } = {}) {
+  const cv = document.createElement("canvas");
+  cv.className = "grain-layer";
+  cv.setAttribute("aria-hidden", "true");
+  document.body.appendChild(cv);
+  const ctx = cv.getContext("2d");
+  const G = 4;
+  let W = 0, H = 0, dpr = 1, parts = [];
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const spawn = (now, n) => {
+    for (let i = 0; i < n; i++) parts.push({ x: ((Math.random() * W) / G | 0) * G, y: ((Math.random() * H) / G | 0) * G, t0: now - Math.random() * 1200, life: 700 + Math.random() * 1600, a: 0.35 + Math.random() * 0.45 });
+  };
+  const target = () => Math.round((W / G) * (H / G) * density);
+  const resize = () => {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + "px"; cv.style.height = H + "px";
+    parts = [];
+    spawn(performance.now(), target());
+    draw(performance.now());
+  };
+  function draw(now) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#fff";
+    let dead = 0;
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i], k = (now - p.t0) / p.life;
+      if (k >= 1 && !still) { parts.splice(i, 1); dead++; continue; }
+      ctx.globalAlpha = p.a * (still ? 1 : Math.sin(Math.PI * Math.max(0, k)) > 0.25 ? 1 : 0.45);
+      ctx.fillRect(p.x, p.y, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+    if (dead) spawn(now, dead);
+  }
+  addEventListener("resize", resize);
+  resize();
+  if (still) return;
+  let last = 0;
+  const loop = (now) => {
+    if (!document.hidden && now - last > 1000 / fps) { last = now; draw(now); }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}

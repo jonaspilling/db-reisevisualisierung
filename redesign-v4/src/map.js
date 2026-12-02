@@ -465,6 +465,49 @@ export function createMap(data, el) {
   // Lupe um den Mauszeiger (nur Kartenübersicht): weich nachgezogen, blendet ein und aus
   const lens = { x: 0, y: 0, tx: 0, ty: 0, k: 0, on: false };
   const REVEAL_MS = LOW ? 2600 : 2000;
+  // Maske in Form der Bahnhofsschrift: jedes Wort an seiner Stelle nachgezeichnet, mit dickem Rand (Abstand zu den
+  // Buchstaben), in Zellauflösung. Nur neu, wenn sich Lage, Text oder Raster ändern.
+  const maskCv = document.createElement("canvas"), maskCtx = maskCv.getContext("2d", { willReadFrequently: true });
+  let maskCache = null;
+  function headMask() {
+    const words = [];
+    const walk = (n) => n.childNodes.forEach((c) => {
+      if (c.nodeType !== 3) return walk(c);
+      const st = getComputedStyle(c.parentElement), up = st.textTransform === "uppercase", re = /\S+/g;
+      let m;
+      while ((m = re.exec(c.textContent))) {
+        const r = document.createRange();
+        r.setStart(c, m.index); r.setEnd(c, m.index + m[0].length);
+        const b = r.getBoundingClientRect();
+        if (b.width) words.push([up ? m[0].toUpperCase() : m[0], b.left, b.top, b.width, b.height, st.fontWeight, st.fontSize, st.fontFamily, st.letterSpacing]);
+      }
+    });
+    walk(el.head);
+    const key = ht.bw + "x" + ht.bh + "|" + words.map((w) => w[0] + w[1].toFixed(0) + "," + w[2].toFixed(0)).join(";");
+    if (maskCache && maskCache.key === key) return maskCache;
+    const bw = ht.bw, bh = ht.bh;
+    maskCv.width = bw; maskCv.height = bh;
+    const c = maskCtx;
+    c.setTransform(bw / W, 0, 0, bh / H, 0, 0);
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = c.strokeStyle = "#000";
+    c.lineJoin = "round";
+    c.textBaseline = "middle";
+    for (const [t, x, y, w, h, fw, fs, ff, ls] of words) {
+      c.font = `${fw} ${fs} ${ff}`;
+      if ("letterSpacing" in c) c.letterSpacing = ls === "normal" ? "0px" : ls;
+      const px = parseFloat(fs);
+      c.lineWidth = Math.max(10, px * 0.16); // Abstand wächst etwas mit der Schriftgröße
+      const sx = w / Math.max(1, c.measureText(t).width);
+      c.save(); c.translate(x, y + h / 2); c.scale(sx, 1);
+      c.strokeText(t, 0, 0); c.fillText(t, 0, 0);
+      c.restore();
+    }
+    const d = c.getImageData(0, 0, bw, bh).data, m = new Uint8Array(bw * bh);
+    for (let i = 0; i < m.length; i++) m[i] = d[4 * i + 3] > 40 ? 1 : 0;
+    maskCache = { key, m };
+    return maskCache;
+  }
   function frame(now) {
     raf = 0;
     const lensOn = lens.on && mode === "map" && !fly && !LOW;
@@ -501,16 +544,16 @@ export function createMap(data, el) {
     if (ca <= 0) city = null;
     const revealing = !!(city && city.city.rr !== Infinity);
     // Pixel hinter der Bahnhofsüberschrift aussparen
-    const holes = el.head && el.head.classList.contains("on") && !el.root.classList.contains("riding") ? [...el.head.children].map((e) => { const r = e.getBoundingClientRect(); return [r.left - 16, r.top - 12, r.right + 16, r.bottom + 12].map(Math.round); }) : null;
+    const holes = el.head && el.head.classList.contains("on") && !el.root.classList.contains("riding") ? headMask() : null;
     ht.setCell(cellFor(cam.dist));
     if (ca < 1) projectSegs();
     const P = introP();
-    const key = [cam.tx, cam.ty, cam.tz, cam.dist, cam.pitch, cam.bearing].map((v) => v.toFixed(6)).join() + `|${ca.toFixed(3)}|${[...hoverSet]}|${hoverStation && hoverStation.key}|${focusK.toFixed(3)}|${P.toFixed(4)}|${ride && ride.s.toFixed(5)}|${W}x${H}|${ht.cell}|${ox.toFixed(1)}|${hy.toFixed(1)}|${city ? city.city.rr : 0}|${holes}`;
+    const key = [cam.tx, cam.ty, cam.tz, cam.dist, cam.pitch, cam.bearing].map((v) => v.toFixed(6)).join() + `|${ca.toFixed(3)}|${[...hoverSet]}|${hoverStation && hoverStation.key}|${focusK.toFixed(3)}|${P.toFixed(4)}|${ride && ride.s.toFixed(5)}|${W}x${H}|${ht.cell}|${ox.toFixed(1)}|${hy.toFixed(1)}|${city ? city.city.rr : 0}|${holes ? holes.key : ""}`;
     const sh = shimmer ? [Math.sin(t * 0.8) * 0.35, Math.cos(t * 0.6) * 0.35 + (mode === "station" ? Math.sin(t * 0.45) * 0.4 : 0)] : [0, 0];
     ht.render((b) => { if (ca < 1) drawOverview(b, 1 - ca); if (city) drawCity(b, city, ca); }, key, {
       noise: LOW ? (P < 1 ? 0.2 * (1 - P) : 0) : P < 1 ? 0.3 * (1 - P) + 0.06 : 0.07,
       time: t, shift: sh,
-      lens: lens.k > 0.01 ? { x: lens.x, y: lens.y, r: 120, k: lens.k } : null, holes,
+      lens: lens.k > 0.01 ? { x: lens.x, y: lens.y, r: 120, k: lens.k } : null, holes: holes && holes.m,
     }, (ctx) => { drawVectors(ctx, city, ca, t); if (ca < 1) drawStationDots(ctx, 1 - ca); drawLabels(ctx); });
     // Kilometerzähler in der Überschrift läuft mit der Eröffnung
     const km = Math.round(P * totalKm);

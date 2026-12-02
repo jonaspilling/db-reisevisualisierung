@@ -66,7 +66,7 @@ export class Halftone {
   // draw(ctx): Szene in CSS-Pixeln (dunkel = Tinte); key: ändert er sich, wird neu gezeichnet;
   // shift: Verschiebung in Zellen (Glitzern); after(ctx): scharfe Ebene darüber
   // lens: { x, y, r, k } in CSS-Pixeln: um den Mauszeiger werden die Punkte vergrößert (Lupe) und dunkler
-  // holes: Rechtecke [x0, y0, x1, y1] in CSS-Pixeln, in denen keine Punkte gesetzt werden (hinter Schrift)
+  // holes: Maske in Zellauflösung (Uint8Array bw*bh); wo sie gesetzt ist, kommt kein Punkt (hinter Schrift)
   render(draw, key, { noise = 0, time = 0, shift = [0, 0], lens = null, holes = null } = {}, after) {
     if (!this.W) return;
     if (key !== this.lastKey) {
@@ -92,13 +92,10 @@ export class Halftone {
     // Lupe in Zellkoordinaten
     const cx = this.bw / this.W, cy = this.bh / this.H;
     const lx = lens ? lens.x * cx : 0, ly = lens ? lens.y * cy : 0, lr = lens ? lens.r * cx : 0, lk = lens ? lens.k : 0;
-    const hc = holes && holes.length ? holes.map(([a, b2, c, d]) => [Math.floor(a * cx), Math.floor(b2 * cy), Math.ceil(c * cx), Math.ceil(d * cy)]) : null;
     for (let y = 0; y < this.bh; y++) {
       const row = y * cp * CW;
-      let hx = null;
-      if (hc) for (const h of hc) if (y >= h[1] && y < h[3]) (hx || (hx = [])).push(h[0], h[2]);
       for (let x = 0; x < this.bw; x++) {
-        if (hx) { let skip = false; for (let q = 0; q < hx.length; q += 2) if (x >= hx[q] && x < hx[q + 1]) { skip = true; break; } if (skip) continue; }
+        if (holes && holes[y * this.bw + x]) continue;
         let v;
         const dx = x - lx, dy = y - ly, d2 = dx * dx + dy * dy;
         if (lk > 0.01 && d2 < lr * lr) {

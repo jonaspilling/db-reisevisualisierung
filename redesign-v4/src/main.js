@@ -2,7 +2,7 @@
 import { loadData } from "./data.js";
 import { createMap } from "./map.js";
 import { createStats } from "./stats.js";
-import { cursorPixels, scramble } from "./cursor.js";
+import { cursorPixels, scramble, grain } from "./cursor.js";
 
 const data = await loadData();
 const viewMap = document.getElementById("view-map");
@@ -41,6 +41,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); go("karte"); map.home(); });
 // Pixel um die Maus (überall) und Pixel-Zerfall auf dem Logo
 cursorPixels();
+grain(); // feines Pixelrauschen auf der ganzen Seite
 const brand = document.querySelector(".brand");
 brand.addEventListener("pointerenter", () => scramble(brand));
 setTimeout(() => scramble(brand, 900), 300);
