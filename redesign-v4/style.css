@@ -1,7 +1,8 @@
 :root {
   --ink: #111;
-  --ink-2: #8a8a8a;
-  --ink-3: #c4c4c4;
+  --ink-2: #6b6b6b; /* kleine Texte: Kontrast 5,3:1 */
+  --ink-3: #c4c4c4; /* nur Deko (leere Punkte, Rahmen) */
+  --ink-g: #949494; /* graue zweite Zeile der großen Überschriften: 3:1 */
   --paper: #fff;
   --soft: #f3f3f3;
   --pad: clamp(16px, 2.6vw, 40px);
@@ -13,7 +14,7 @@
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: var(--font); }
 body { overflow: hidden; }
 .mono { font-family: var(--mono); letter-spacing: 0.02em; }
-.g { color: var(--ink-3); }
+.g { color: var(--ink-g); }
 button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------- Kopfzeile ---------- */
