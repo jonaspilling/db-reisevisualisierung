@@ -16,6 +16,8 @@ body { overflow: hidden; }
 .mono { font-family: var(--mono); letter-spacing: 0.02em; }
 .g { color: var(--ink-g); }
 button { font: inherit; color: inherit; cursor: pointer; }
+.m-only { display: none; }
+@media (max-width: 800px) { .m-only { display: inline; } .d-only { display: none; } }
 
 /* Pixel um den Mauszeiger (ganze Seite) */
 .grain-layer { position: fixed; inset: 0; z-index: 9; pointer-events: none; mix-blend-mode: difference; }
@@ -226,7 +228,6 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 }
 @keyframes rowin { from { opacity: 0; transform: translateX(-10px); } }
 .yr-d, .yr-r, .yr-l, .yr-k { pointer-events: none; }
-@media (max-width: 800px) { .yr-d, .yr-r, .yr-l, .yr-k { display: none; } }
 
 /* Wischblende zwischen Karte und Zug */
 .wipe .grow { position: fixed; left: 0; top: 0; background: #111; border-radius: 10px; overflow: hidden; }
@@ -246,7 +247,7 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .wipe.out svg { display: none; }
 @keyframes open { from { clip-path: circle(150% at 50% 50%); } to { clip-path: circle(0% at 50% 50%); } }
 @media (max-width: 800px) {
-  .st-head { top: calc(env(safe-area-inset-top) + 4rem); left: 16px; right: 16px; width: auto; translate: none; }
+  .st-head { top: calc(env(safe-area-inset-top) + 4.6rem); left: 16px; right: 16px; width: auto; translate: none; }
   .sh-name { font-size: 2.2rem; }
   .card.min { max-height: 12rem; }
   .card.min .board { overflow: hidden; }
@@ -255,38 +256,55 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 /* Griff der Karte (nur auf dem Handy sichtbar) und Mitfahren-Knopf in der Zeitleiste */
 .c-handle { display: none; }
 .y-go { margin-left: 0.4rem; padding: 0.3rem 0.7rem; font: 500 0.72rem var(--font); vertical-align: middle; }
-.y-track { touch-action: none; }
 
 @media (max-width: 800px) {
   :root { --pad: 16px; }
   .top { inset: calc(env(safe-area-inset-top) + 12px) 16px auto; grid-template-columns: auto 1fr; gap: 0.6rem; }
   .top-meta { display: none; }
   .tabs { justify-self: end; }
-  .tabs button { padding: 0.55rem 1rem; }
+  .tabs button { padding: 0.6rem 1.1rem; min-height: 40px; }
+  /* weißer Verlauf hinter Logo und Tabs auf der Karte, damit nichts im Raster untergeht */
+  body[data-tab="karte"] .top::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: calc(env(safe-area-inset-top) + 72px); background: linear-gradient(#fff 62%, rgba(255, 255, 255, 0)); z-index: -1; pointer-events: none; }
+  .brand { min-height: 40px; }
 
   /* Karte */
   .map-head { top: calc(env(safe-area-inset-top) + 4.2rem); }
   .m-h1 { font-size: 2rem; }
   .m-sub { font-size: 0.62rem; }
-  /* Zeitleiste als schlanker Streifen unten, weicher Übergang ins Weiß */
+  /* Fahrten als große Karten unten, seitlich wischen; Tippen startet die Fahrt */
   .year {
     top: auto; left: 0; right: 0; bottom: 0; width: auto;
-    padding: 1.6rem 16px calc(env(safe-area-inset-bottom) + 10px);
-    gap: 0.4rem;
-    background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 30%);
+    padding: 2.2rem 0 calc(env(safe-area-inset-bottom) + 12px);
+    gap: 0.55rem;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 34%);
   }
-  .y-axis { display: flex; flex-direction: column-reverse; gap: 0.3rem; max-height: none; flex: none; }
-  .y-months { flex-direction: row; }
-  .y-months span:nth-child(even) { visibility: hidden; }
-  .y-track { height: 40px; border-left: 0; border-bottom: 1px solid var(--ink); }
-  .y-bar { left: calc(var(--p) * 100%); top: 0; width: 12px; height: 40px; margin: 0 0 0 -6px; }
-  .y-bar::after { left: 4px; top: auto; bottom: 0; width: 4px; height: calc(6px + 30px * var(--k)); border-radius: 3px 3px 0 0; transform-origin: bottom; animation-name: grow; }
-  .y-bar::before { left: 2px; top: auto; bottom: calc(9px + 30px * var(--k)); }
-  .y-bar:hover::after, .y-bar.on::after, .y-bar.cur::after { transform: scaleX(1.5); }
-  @keyframes grow { from { transform: scaleY(0); } }
-  .y-tag { left: calc(var(--p) * 100%); top: auto; bottom: calc(100% + 4px); transform: translateX(-50%); }
-  .y-cap { order: -1; min-height: 2.8em; }
-  .y-hint { order: -2; font-size: 0.56rem; }
+  .y-hint { padding: 0 16px; font-size: 0.6rem; }
+  .y-axis { display: block; max-height: none; flex: none; }
+  .y-months, .y-tag, .y-cap { display: none; }
+  .y-track {
+    display: flex; gap: 8px; height: auto; border: 0; cursor: default;
+    overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 0 16px;
+    padding: 2px 16px 4px; scrollbar-width: none; touch-action: pan-x;
+  }
+  .y-track::-webkit-scrollbar { display: none; }
+  .y-bar {
+    position: relative; left: auto; top: auto; margin: 0; flex: none; width: 9.6rem; height: auto; min-height: 4.6rem;
+    display: grid; grid-template-columns: 1fr auto; grid-template-areas: "d k" "r r" "l l"; align-content: space-between; gap: 0.3rem 0.4rem;
+    padding: 0.6rem 0.7rem 0.65rem; border: 1px solid #e2e2e2; border-radius: 0; background: rgba(255, 255, 255, 0.92);
+    text-align: left; font: 0.64rem var(--mono); color: var(--ink-2); scroll-snap-align: start;
+    -webkit-tap-highlight-color: transparent; transition: background-color 120ms, color 120ms, transform 120ms;
+  }
+  .y-bar::before, .y-bar::after { display: none; }
+  .yr-d { grid-area: d; }
+  .yr-k { grid-area: k; }
+  .yr-k::after { content: " km"; }
+  .yr-r { grid-area: r; font: 500 0.92rem var(--font); letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .yr-l { grid-area: l; height: 3px; background: #d4d4d4; width: calc(var(--k) * 100%); }
+  .y-bar:active, .y-bar.cur { background: var(--ink); color: #bbb; border-color: var(--ink); transform: scale(0.98); }
+  .y-bar:active .yr-r, .y-bar.cur .yr-r { color: #fff; }
+  .y-bar:active .yr-l, .y-bar.cur .yr-l { background: #fff; }
+  .wipe .g-row { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "d k" "r r" "l l"; padding: 0.6rem 0.7rem; align-content: space-between; }
+  .wipe .g-row .yr-d { grid-area: d; } .wipe .g-row .yr-k { grid-area: k; } .wipe .g-row .yr-r { grid-area: r; } .wipe .g-row .yr-l { grid-area: l; }
   .fact { display: none; }
 
   /* Bahnhofskarte als Bottom-Sheet */
@@ -303,7 +321,13 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
   .c-handle::before { content: ""; display: block; width: 38px; height: 4px; margin: 0 auto; border-radius: 4px; background: var(--ink-3); }
   .card.min { max-height: 14.5rem; overflow: hidden; }
   .card.min .c-sub, .card.min .c-list { display: none; }
-  .c-name { font-size: 1.6rem; }
+  .c-name { margin: 0.2rem 0 0.6rem; font-size: 1.3rem; }
+  .c-top { margin-bottom: 0.4rem; }
+  .c-nums { margin-bottom: 0.2rem; }
+  .c-nums div { padding: 0.45rem 0.55rem; border-radius: 0; }
+  .c-nums b { font-size: 1.1rem; }
+  .c-top .pill { min-height: 40px; }
+  .sh-sub { display: none; }
   .c-list button { padding: 0.7rem 0.3rem; }
   .view-map.station .year { display: none; }
 

@@ -634,7 +634,7 @@ export function createMap(data, el) {
     btn.addEventListener("focus", over);
     btn.addEventListener("pointerleave", out);
     btn.addEventListener("blur", out);
-    btn.addEventListener("click", () => { if (!touchTrack) playTrip(t, { fromEl: btn }); });
+    btn.addEventListener("click", () => playTrip(t, { fromEl: btn }));
     el.track.appendChild(btn);
     return btn;
   });
@@ -650,29 +650,6 @@ export function createMap(data, el) {
   }
   const mark = () => bars.forEach((b, i) => { b.classList.toggle("on", hoverSet.has(i)); b.classList.toggle("cur", !!ride && ride.t.no === i); });
 
-  // Touch: mit dem Finger über den Zeitstreifen wischen wählt eine Fahrt; "Mitfahren" startet sie
-  let touchTrack = false;
-  const nearestBar = (clientX) => {
-    const r = el.track.getBoundingClientRect(), f = (clientX - r.left) / r.width;
-    let bi = 0, bd = Infinity;
-    pos.forEach((p, i) => { const d = Math.abs(p - f); if (d < bd) { bd = d; bi = i; } });
-    return bi;
-  };
-  function scrub(e) {
-    const i = nearestBar(e.clientX);
-    if (hoverSet.has(i)) return;
-    setHover([i]);
-    showTag(i);
-    caption(`${tripCap(trips[i])} <button type="button" class="pill dark y-go" data-go="${i}">Mitfahren ▸</button>`);
-    navigator.vibrate?.(4);
-  }
-  el.track.addEventListener("pointerdown", (e) => {
-    touchTrack = e.pointerType !== "mouse" && W < 801;
-    if (!touchTrack) return;
-    el.track.setPointerCapture(e.pointerId);
-    scrub(e);
-  });
-  el.track.addEventListener("pointermove", (e) => { if (touchTrack && el.track.hasPointerCapture(e.pointerId)) scrub(e); });
   el.caption.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) playTrip(trips[Number(b.dataset.go)]); });
 
   // ---------------- ICE-Fahrt ----------------
@@ -983,9 +960,9 @@ export function createMap(data, el) {
   }
 
   // ---------------- Zeiger auf der Karte ----------------
-  const pick = (X, Y) => {
+  const pick = (X, Y, r0 = 14) => {
     let best = null, bd = Infinity;
-    for (const h of hits) { const d = Math.hypot(X - h.X, Y - h.Y); if (d < Math.max(14, h.r + 6) && d < bd) { bd = d; best = h.s; } }
+    for (const h of hits) { const d = Math.hypot(X - h.X, Y - h.Y); if (d < Math.max(r0, h.r + 6) && d < bd) { bd = d; best = h.s; } }
     return best;
   };
   // nächster Abschnitt im Bild: alle Fahrten darauf
@@ -1029,11 +1006,11 @@ export function createMap(data, el) {
     el.canvas.style.cursor = s || nos ? "pointer" : "default";
   });
   el.canvas.addEventListener("pointerup", (e) => {
-    const click = drag && drag.moved < 6;
+    const click = drag && drag.moved < (e.pointerType === "mouse" ? 6 : 14); // Finger wackeln mehr
     drag = null;
     if (!click) return;
     if (mode !== "map" || fly) return;
-    const s = pick(e.clientX, e.clientY);
+    const s = pick(e.clientX, e.clientY, e.pointerType === "mouse" ? 14 : 30); // Finger: größere Trefferfläche
     if (s) return enterStation(s);
     const nos = e.pointerType === "mouse" ? (routeKey ? routeKey.split(",").map(Number) : null) : pickSeg(e.clientX, e.clientY);
     if (nos && nos.length) playTrip(trips[nos[0]]); // mehrere Fahrten auf dem Abschnitt: die erste abspielen

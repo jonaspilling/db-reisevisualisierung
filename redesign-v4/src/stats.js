@@ -10,6 +10,8 @@ const toMin = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h *
 const NS = "http://www.w3.org/2000/svg";
 const short = (s) => nice(s).replace(/ (Hbf|Europe|Südkreuz)$/, "").replace(" (Main)", "");
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+const KLICK = TOUCH ? "Tippen" : "Klick";
 
 export function createStats(data, root, { onStation, onTrip }) {
   const { trips, stations, totalKm, totalMin } = data;
@@ -83,7 +85,7 @@ export function createStats(data, root, { onStation, onTrip }) {
         ${kick(2, "Strecken")}
         <p class="mega"><b>${topPairN}</b><small>von ${trips.length}</small></p>
         <h2 class="h">Fahrten:<br><span class="g">${short(pa)} ⇄ ${short(pb)}.</span></h2>
-        <p class="n mono" id="cap-pend">Jede Säule ist eine Fahrt, so hoch wie lang. Klick: mitfahren.</p>
+        <p class="n mono" id="cap-pend">Jede Säule ist eine Fahrt, so hoch wie lang. ${KLICK}: mitfahren.</p>
       </div>
       <div class="v"><div id="c-pend"></div></div>
     </div>
@@ -95,7 +97,7 @@ export function createStats(data, root, { onStation, onTrip }) {
         ${kick(3, "Bahnhöfe")}
         <p class="mega"><b>${top[0].visits}×</b></p>
         <h2 class="h">${short(top[0].key)}.<br><span class="g">Mein Bahnhof Nummer eins.</span></h2>
-        <p class="n mono">Start, Ziel und jeder Halt zählen. Klick auf einen großen Bahnhof öffnet ihn auf der Karte.</p>
+        <p class="n mono">Start, Ziel und jeder Halt zählen. ${TOUCH ? "Tipp" : "Klick"} auf einen großen Bahnhof öffnet ihn auf der Karte.</p>
       </div>
       <div class="v"><div class="rank" id="c-rank"></div></div>
     </div>
@@ -163,7 +165,7 @@ export function createStats(data, root, { onStation, onTrip }) {
         ${kick(8, "Züge")}
         <p class="mega"><b>${typs[0][1]}×</b><small>${typs[0][0]}</small></p>
         <h2 class="h">${trains.length} Züge,<br><span class="g">dazu ${typs.slice(1).map(([k, n]) => `${n}× ${TYP_NAME[k] || k}`).join(" und ")}.</span></h2>
-        <p class="n mono" id="cap-trains">Jede Zugnummer aus meinen Fahrten. Fahr drüber.</p>
+        <p class="n mono" id="cap-trains">Jede Zugnummer aus meinen Fahrten. ${TOUCH ? "Tippen: mitfahren" : "Fahr drüber"}.</p>
       </div>
       <div class="v"><div class="chips" id="c-trains"></div></div>
     </div>
@@ -240,7 +242,7 @@ export function createStats(data, root, { onStation, onTrip }) {
       node(g, "rect", { x, y: H - h, width: BW - 16, height: h, rx: 3, class: "bar", style: `--d:${i * 45}ms` });
       node(g, "text", { x: x + (BW - 16) / 2, y: H + 22, class: "lbl", "text-anchor": "middle" }, t.p.datum.slice(3, 5));
       node(g, "rect", { x: i * BW, y: 0, width: BW, height: H + 40, class: "hit" });
-      g.addEventListener("pointermove", (e) => showTip(e, `<b>${tripLine(t)}</b><span>${t.p.abfahrt}–${t.p.ankunft} · Klick: mitfahren</span>`));
+      g.addEventListener("pointermove", (e) => showTip(e, `<b>${tripLine(t)}</b><span>${t.p.abfahrt}–${t.p.ankunft} · ${KLICK}: mitfahren</span>`));
       g.addEventListener("pointerenter", () => { s.classList.add("focus"); g.classList.add("on"); });
       g.addEventListener("pointerleave", () => { hideTip(); s.classList.remove("focus"); g.classList.remove("on"); });
       g.addEventListener("click", () => { hideTip(); onTrip(t.no); });
