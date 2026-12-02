@@ -1,0 +1,17 @@
+{
+  "name": "bordbistro-redesign-v4",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5177 --strictPort --open",
+    "build": "vite build",
+    "preview": "vite preview --port 5177 --strictPort"
+  },
+  "allowScripts": {
+    "esbuild@0.21.5": true
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}

@@ -1,0 +1,11 @@
+// Live-Server für die V4: jede Änderung lädt den Browser automatisch neu. Start: start-v4.ps1 -> http://localhost:5177
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  base: "./",
+  server: { port: 5177, strictPort: true },
+  publicDir: false,
+  build: { target: "es2022" },
+  esbuild: { target: "es2022" },
+  optimizeDeps: { esbuildOptions: { target: "es2022" } },
+});
