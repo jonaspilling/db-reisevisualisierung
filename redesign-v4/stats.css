@@ -71,13 +71,6 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
 .chart-svg .hit { fill: transparent; cursor: pointer; }
 
 /* (02) Ring */
-#ring { max-width: min(600px, calc(100dvh - 11rem)); }
-.ring .r-track { fill: none; stroke: #333; stroke-width: 2; }
-.ring .r-tick { stroke: #555; stroke-width: 1.5; }
-.ring .r-arc { fill: none; stroke: var(--paper); stroke-width: 22; stroke-dasharray: 0 1; }
-.ring .r-head { fill: var(--paper); }
-.ring .r-big { font: 500 92px var(--font); fill: var(--paper); letter-spacing: -0.06em; }
-.ring .r-sub { font: 14px var(--mono); fill: #9a9a9a; text-transform: uppercase; }
 
 /* (03) Säulen je Fahrt, (07) Monate */
 .pend .bar, .months .bar { fill: var(--ink-3); transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); transition: transform 900ms cubic-bezier(0.2, 0.9, 0.2, 1) var(--d), opacity 200ms, fill 200ms; }
@@ -123,18 +116,30 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
 .clock.focus .arc:not(.on) { opacity: 0.25; }
 .clock .arc.on { stroke: var(--ink); stroke-width: 8; }
 
-/* (08) Zeit in Tagen: ein Kästchen = 1 Tag */
-.days { display: grid; gap: 2rem; max-width: 30rem; }
-.d-row { display: grid; grid-template-columns: 1fr auto; gap: 0.7rem 1rem; align-items: baseline; }
-.d-row > span { font-size: 0.7rem; text-transform: uppercase; color: #9a9a9a; }
-.d-row > b { font-weight: 500; font-size: 1.4rem; letter-spacing: -0.03em; }
-.d-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
-.d-grid i { aspect-ratio: 1; --c: var(--paper); background: linear-gradient(90deg, var(--c) calc(var(--f) * 100%), #2b2b2b 0); transform: scale(0); transition: transform 380ms cubic-bezier(0.3, 1.4, 0.5, 1); }
-.walk .d-grid i { --c: #8a8a8a; }
-.days.go .d-grid i { transform: none; transition-delay: var(--d); }
-.d-grid i:hover { outline: 2px solid var(--paper); outline-offset: 1px; }
-.d-key { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.62rem; text-transform: uppercase; color: #9a9a9a; }
-.d-key i { width: 12px; height: 12px; background: #8a8a8a; }
+/* (02) Tempo: Rennen aller Fahrten */
+.race { width: 100%; display: grid; gap: 0.15rem; }
+.r-row { display: grid; grid-template-columns: minmax(0, 12.5rem) 1fr 3rem; align-items: center; gap: 0.9rem; padding: 0.32rem 0; border: 0; background: none; color: inherit; text-align: left; }
+.r-l { font-size: 0.66rem; text-transform: uppercase; color: #9a9a9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 150ms; }
+.r-t { position: relative; height: 1px; background: #3a3a3a; }
+.r-t i { position: absolute; top: 50%; left: 0; width: 22px; height: 7px; margin: -3.5px 0 0 -22px; background: var(--paper); clip-path: polygon(0 0, 78% 0, 100% 50%, 78% 100%, 0 100%); }
+.r-v { font-size: 0.8rem; font-weight: 500; text-align: right; opacity: 0; }
+.race.go .r-t i { animation: r-run var(--dur) cubic-bezier(0.45, 0, 0.6, 1) forwards; }
+.race.go .r-v { animation: r-in 300ms ease-out var(--dur) forwards; }
+.r-row.win1 .r-l, .r-row.win1 .r-v { color: var(--paper); }
+.r-row:hover .r-l, .r-row:focus-visible .r-l { color: var(--paper); }
+.r-row:hover .r-t { background: #777; }
+.r-row:focus-visible { outline: none; }
+@keyframes r-run { to { left: 100%; } }
+@keyframes r-in { to { opacity: 1; } }
+
+/* (08) Fenster: alle Bahnhöfe als Namen */
+.win { display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; align-items: baseline; max-width: 44rem; }
+.w-st { padding: 0; border: 0; background: none; font: 500 calc(var(--s) * clamp(0.85rem, 1.45vw, 1.3rem)) var(--font); letter-spacing: -0.03em; color: #5a5a5a; opacity: 0; transform: translateY(0.4em); transition: opacity 400ms, transform 500ms cubic-bezier(0.3, 1.3, 0.5, 1), color 150ms; }
+.w-st.out { color: var(--paper); }
+button.w-st { cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; text-decoration-color: #666; }
+.in .w-st { opacity: 1; transform: none; transition-delay: var(--d); }
+.in .w-st:hover { color: var(--paper); transition-delay: 0s; }
+.w-st.out:hover { text-decoration-color: var(--paper); }
 
 /* (09) Zugschilder */
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; align-content: center; }
@@ -148,14 +153,13 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
 /* nur beim Erscheinen gestaffelt, beim Darüberfahren sofort */
 .sl.in:not(.settled) .chip { transition-delay: var(--d); }
 
-/* (01) Kopf: Streckennetz zeichnet sich, kippt mit der Maus */
-#s-net-wrap { max-height: calc(100dvh - 10rem); }
-#s-net { display: block; width: 100%; max-height: calc(100dvh - 10rem); transform: perspective(900px) rotateX(32deg) rotateZ(-8deg); transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-#s-net .n-line { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
-.in #s-net .n-line { animation: draw 1800ms cubic-bezier(0.4, 0, 0.2, 1) var(--d) forwards; }
-#s-net .n-st { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
-#s-net .n-st.big { fill: var(--ink); }
-#s-net .n-lbl { font: 500 11px var(--mono); fill: var(--ink); text-transform: uppercase; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+/* (01) Kopf: Streckennetz als 3D-Relief */
+.net-v { display: grid; gap: 0.6rem; width: 100%; place-items: stretch; }
+#s-net-wrap { position: relative; width: 100%; height: min(72dvh, 46rem); }
+#s-net-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+.net-key { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin: 0; font-size: 0.66rem; text-transform: uppercase; color: var(--ink-3, #8a8a8a); }
+.net-key i { width: 3px; height: 14px; background: var(--ink); box-shadow: -6px 5px 0 -0.5px #9a9a9a; }
+@media (max-width: 760px) { #s-net-wrap { height: 46dvh; } .net-key { justify-content: flex-start; } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 
 .sl.end .t { text-align: center; justify-self: center; }
@@ -180,10 +184,16 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
   .chart-svg { max-height: 50dvh; }
   .rk { font-size: calc(1rem + var(--s) * 1.6rem); }
   .hint { margin-top: 1.4rem; }
+  .r-row { grid-template-columns: minmax(0, 8.5rem) 1fr 2.4rem; gap: 0.6rem; padding: 0.14rem 0; }
+  .sl[data-i="1"] .n { display: none; }
+  .sl[data-i="1"] .pill { margin-top: 0.8rem; }
+  .r-l { font-size: 0.58rem; }
+  .win { gap: 0.1rem 0.6rem; }
 }
+@media (prefers-reduced-motion: reduce) { .race.go .r-t i { animation-duration: 1ms; } .race.go .r-v { animation-delay: 0s; } .w-st { transition: none; opacity: 1; transform: none; } }
 /* Handy: runde Grafiken nicht höher als nötig */
 @media (max-width: 800px) {
-  #ring, #c-clock { max-width: min(100%, 46dvh); margin: 0 auto; }
+  #c-clock { max-width: min(100%, 46dvh); margin: 0 auto; }
 }
 /* kleine, niedrige Handys (z. B. 360 × 640): alles etwas kompakter, damit jede Folie auf einen Bildschirm passt */
 @media (max-width: 800px) and (max-height: 720px) {
@@ -195,12 +205,12 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
   .h2 { font-size: 1.1rem; }
   .n { margin-top: 0.6rem; font-size: 0.62rem; }
   .chart-svg { max-height: 38dvh; }
-  #ring, #c-clock { max-width: min(100%, 38dvh); }
+  #c-clock { max-width: min(100%, 38dvh); }
   .rk { font-size: calc(0.9rem + var(--s) * 1.2rem); }
   .chip { padding: 0.4rem 0.6rem; font-size: 0.74rem; }
   .chips { gap: 0.35rem; }
-  .days { gap: 1rem; }
-  .d-grid { gap: 4px; }
+  .r-row { padding: 0.2rem 0; }
+  .w-st { font-size: calc(var(--s) * 0.8rem); }
 }
 @media (prefers-reduced-motion: reduce) {
   .sl .t > *, .rk, .chip { transition: none; opacity: 1; transform: none; }

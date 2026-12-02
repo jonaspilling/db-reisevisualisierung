@@ -1,7 +1,8 @@
 // Tab "Stats": eine Statistik pro Bildschirm. Die Seite rastet Folie für Folie ein; jede Folie hat eine große
 // Aussage und genau eine Grafik, die beim Ankommen startet und auf Zeiger und Klick reagiert.
-import { nice, nf, hm, EARTH_KM, MOON_KM, WALK_KMH } from "./data.js";
+import { nice, nf, hm } from "./data.js";
 import { scramble } from "./cursor.js";
+import { createNet3D } from "./net3d.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -15,7 +16,15 @@ const KLICK = TOUCH ? "Tippen" : "Klick";
 
 export function createStats(data, root, { onStation, onTrip }) {
   const { trips, stations, totalKm, totalMin } = data;
-  const hours = totalMin / 60, walkH = totalKm / WALK_KMH;
+  const hours = totalMin / 60;
+  // Tempo: km/h je Fahrt (Abfahrt bis Ankunft, Umstiege eingerechnet)
+  const kmh = (t) => t.km / (t.minutes / 60);
+  const bySpeed = trips.slice().sort((a, b) => kmh(b) - kmh(a));
+  const fastest = bySpeed[0], vMax = kmh(fastest), vAvg = totalKm / hours;
+  // Fenster: Bahnhöfe, an denen ich nur gehalten habe, nie aus- oder umgestiegen bin
+  const outAt = new Set(trips.flatMap((t) => [t.p.start, t.p.ziel, ...(t.p.umstiege || "").split(",").map((x) => x.trim())]).filter((k) => stations.has(k)));
+  const allSt = [...stations.values()].sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name));
+  const onlySeen = allSt.filter((x) => !outAt.has(x.key));
   const byKm = trips.slice().sort((a, b) => b.km - a.km);
   const longest = byKm[0], shortest = byKm[byKm.length - 1];
   const earliest = trips.reduce((a, t) => (toMin(t.p.abfahrt) < toMin(a.p.abfahrt) ? t : a), trips[0]);
@@ -40,13 +49,13 @@ export function createStats(data, root, { onStation, onTrip }) {
 
   const slides = [
     { id: "start", nav: "Start" },
-    { id: "erde", nav: "Erde", dark: true },
+    { id: "tempo", nav: "Tempo", dark: true },
     { id: "pendeln", nav: "Pendeln" },
     { id: "bahnhof", nav: "Bahnhöfe", rev: true },
     { id: "weit", nav: "Weiteste" },
     { id: "frueh", nav: "Früh", rev: true },
     { id: "monate", nav: "Monate" },
-    { id: "zeit", nav: "Zeit", dark: true },
+    { id: "fenster", nav: "Fenster", dark: true },
     { id: "zuege", nav: "Züge", rev: true },
     { id: "ende", nav: "Karte" },
   ];
@@ -63,19 +72,20 @@ export function createStats(data, root, { onStation, onTrip }) {
         <p class="h">${trips.length} Fahrten,<br><span class="g">${stations.size} Bahnhöfe.</span></p>
         <p class="hint mono">Scrollen <i>↓</i></p>
       </div>
-      <div class="v" id="s-net-wrap"><svg id="s-net" aria-label="Mein Streckennetz, kippt mit der Maus"></svg></div>
+      <div class="v net-v"><div id="s-net-wrap"></div><p class="net-key mono"><i></i>Höhe = wie oft ich dort gefahren bin</p></div>
     </div>
   </section>
 
   <section class="sl dark" data-i="1">
     <div class="sl-in">
       <div class="t">
-        ${kick(1, "Vergleich")}
-        <h2 class="h">Einmal um<br>die Erde?</h2>
-        <p class="h2 g" id="erde-txt">Geschafft: ${nf((totalKm / EARTH_KM) * 100, 1)} %.</p>
-        <div class="seg mono" role="group" aria-label="Vergleich"><button type="button" class="on" data-ring="erde">Erde</button><button type="button" data-ring="mond">Mond</button></div>
+        ${kick(1, "Tempo")}
+        <p class="mega"><b data-count="${vMax}">0</b><small>km/h</small></p>
+        <h2 class="h">${short(fastest.p.start)} → ${short(fastest.p.ziel)},<br><span class="g">in ${hm(fastest.minutes)}.</span></h2>
+        <p class="n mono">Meine schnellste Fahrt, von Abfahrt bis Ankunft. Im Schnitt ${nf(vAvg)} km/h über ${nf(hours)} Stunden. Alle ${trips.length} Fahrten starten gleichzeitig, jede so schnell wie in echt.</p>
+        <button type="button" class="pill go" id="race-go">Nochmal ▸</button>
       </div>
-      <div class="v"><div id="ring"></div></div>
+      <div class="v"><div class="race" id="race"></div></div>
     </div>
   </section>
 
@@ -143,19 +153,12 @@ export function createStats(data, root, { onStation, onTrip }) {
   <section class="sl dark" data-i="7">
     <div class="sl-in">
       <div class="t">
-        ${kick(7, "Zeit")}
-        <p class="mega"><b data-count="${hours}">0</b><small>Stunden</small></p>
-        <h2 class="h">im Zug.<br><span class="g">Zu Fuß: ${nf(walkH / 24)} Tage.</span></h2>
-        <p class="n mono">Gleiche Strecke, ${nf(totalKm)} km. Ein Kästchen ist ein Tag, rund um die Uhr unterwegs. Zu Fuß mit ${WALK_KMH} km/h.</p>
-        <button type="button" class="pill go" id="race-go">Nochmal ▸</button>
+        ${kick(7, "Fenster")}
+        <p class="mega"><b>${onlySeen.length}</b><small>von ${stations.size}</small></p>
+        <h2 class="h">Bahnhöfen<br><span class="g">nur durchs Fenster gesehen.</span></h2>
+        <p class="n mono">Aus- oder umgestiegen bin ich nur an ${outAt.size}. Hell: dort war ich draußen. Grau: nur gehalten, Türen auf, Türen zu.</p>
       </div>
-      <div class="v">
-        <div class="days" id="days">
-          <div class="d-row"><span class="mono">Im Zug</span><b>${nf(hours / 24, 1)} Tage</b><div class="d-grid" id="d-train"></div></div>
-          <div class="d-row walk"><span class="mono">Zu Fuß</span><b>${nf(walkH / 24)} Tage</b><div class="d-grid" id="d-walk"></div></div>
-          <p class="d-key mono"><i></i> = 1 Tag (24 Stunden)</p>
-        </div>
-      </div>
+      <div class="v"><div class="win" id="c-win"></div></div>
     </div>
   </section>
 
@@ -196,41 +199,22 @@ export function createStats(data, root, { onStation, onTrip }) {
   const enterFns = new Map();
   const onEnter = (i, fn) => enterFns.set(i, fn);
 
-  // (02) Ring: Anteil am Erdumfang bzw. am Weg zum Mond
+  // (02) Tempo: alle Fahrten starten gleichzeitig, jede mit ihrer echten Durchschnittsgeschwindigkeit
   {
-    const S = 600, c = S / 2, R = 250, s = svg(S, S, "ring");
-    node(s, "circle", { cx: c, cy: c, r: R, class: "r-track" });
-    for (let k = 0; k < 40; k++) {
-      const a = (k / 40) * Math.PI * 2 - Math.PI / 2, r0 = k % 10 === 0 ? R + 14 : R + 7;
-      node(s, "line", { x1: c + Math.cos(a) * (R + 3), y1: c + Math.sin(a) * (R + 3), x2: c + Math.cos(a) * r0, y2: c + Math.sin(a) * r0, class: "r-tick" });
-    }
-    const arc = node(s, "circle", { cx: c, cy: c, r: R, class: "r-arc", pathLength: 1, transform: `rotate(-90 ${c} ${c})` });
-    const head = node(s, "circle", { cx: c, cy: c - R, r: 9, class: "r-head" });
-    const big = node(s, "text", { x: c, y: c + 6, class: "r-big", "text-anchor": "middle" }, "");
-    const sub = node(s, "text", { x: c, y: c + 44, class: "r-sub", "text-anchor": "middle" }, "");
-    $("#ring").appendChild(s);
-    let raf = 0;
-    const show = (which) => {
-      const full = which === "mond" ? MOON_KM : EARTH_KM, p = totalKm / full;
-      $("#erde-txt").textContent = which === "mond" ? `Bis zum Mond: ${nf(p * 100, 1)} %.` : `Geschafft: ${nf(p * 100, 1)} %.`;
-      sub.textContent = `${nf(totalKm)} von ${nf(full)} km`;
-      cancelAnimationFrame(raf);
-      const t0 = performance.now(), dur = reduced() ? 1 : 1500;
-      const step = (now) => {
-        const k = clamp((now - t0) / dur, 0, 1), e = 1 - (1 - k) ** 3, q = p * e;
-        arc.style.strokeDasharray = `${Math.max(q, 0.0005)} 1`;
-        const a = q * Math.PI * 2 - Math.PI / 2;
-        head.setAttribute("cx", c + Math.cos(a) * R); head.setAttribute("cy", c + Math.sin(a) * R);
-        big.textContent = `${nf(q * 100, 1)} %`;
-        if (k < 1) raf = requestAnimationFrame(step);
-      };
-      raf = requestAnimationFrame(step);
-    };
-    root.querySelectorAll("[data-ring]").forEach((b) => b.addEventListener("click", () => {
-      root.querySelectorAll("[data-ring]").forEach((x) => x.classList.toggle("on", x === b));
-      show(b.dataset.ring);
-    }));
-    onEnter(1, () => show(root.querySelector("[data-ring].on").dataset.ring));
+    const box = $("#race"), BASE = 2600;
+    bySpeed.forEach((t, i) => {
+      const v = kmh(t), row = document.createElement("button");
+      row.type = "button"; row.className = "r-row" + (i === 0 ? " win1" : "");
+      row.style.setProperty("--dur", `${(BASE * vMax) / v}ms`);
+      row.innerHTML = `<span class="r-l mono">${t.p.datum.slice(0, 6)} ${short(t.p.start)} → ${short(t.p.ziel)}</span><span class="r-t"><i></i></span><b class="r-v mono">${nf(v)}</b>`;
+      row.addEventListener("pointermove", (e) => showTip(e, `<b>${tripLine(t)}</b><span>${hm(t.minutes)} · ${nf(v)} km/h · ${KLICK}: mitfahren</span>`));
+      row.addEventListener("pointerleave", hideTip);
+      row.addEventListener("click", () => { hideTip(); onTrip(t.no); });
+      box.appendChild(row);
+    });
+    const play = () => { box.classList.remove("go"); void box.offsetWidth; box.classList.add("go"); };
+    $("#race-go").addEventListener("click", play);
+    onEnter(1, play);
   }
 
   // (03) Pendeln: eine Säule pro Fahrt, die häufigste Strecke schwarz
@@ -355,25 +339,20 @@ export function createStats(data, root, { onStation, onTrip }) {
     $("#c-months").appendChild(s);
   }
 
-  // (08) Zeit: jedes Kästchen ein Tag. Zug ≈ 2,5 Kästchen, zu Fuß fast 60; das letzte Kästchen nur anteilig gefüllt
+  // (08) Fenster: alle Bahnhöfe als Namen, hell = ausgestiegen, grau = nur gehalten
   {
-    const fill = (box, days, d0, step, label) => {
-      for (let i = 0; i < Math.ceil(days); i++) {
-        const q = document.createElement("i");
-        q.style.setProperty("--f", Math.min(1, days - i));
-        q.style.setProperty("--d", `${d0 + i * step}ms`);
-        q.addEventListener("pointermove", (e) => showTip(e, label(i)));
-        q.addEventListener("pointerleave", hideTip);
-        box.appendChild(q);
-      }
-    };
-    const kmDayT = totalKm / (hours / 24), kmDayW = WALK_KMH * 24;
-    fill($("#d-train"), hours / 24, 0, 120, (i) => `<b>Tag ${i + 1} im Zug</b><span>km ${nf(i * kmDayT)}–${nf(Math.min(totalKm, (i + 1) * kmDayT))}</span>`);
-    fill($("#d-walk"), walkH / 24, 450, 22, (i) => `<b>Tag ${i + 1} zu Fuß</b><span>km ${nf(i * kmDayW)}–${nf(Math.min(totalKm, (i + 1) * kmDayW))}</span>`);
-    const days = $("#days");
-    const play = () => { days.classList.remove("go"); void days.offsetWidth; days.classList.add("go"); };
-    $("#race-go").addEventListener("click", play);
-    onEnter(7, play);
+    const box = $("#c-win");
+    allSt.forEach((st, i) => {
+      const out = outAt.has(st.key), w = document.createElement(out && st.terminal ? "button" : "span");
+      if (w.tagName === "BUTTON") { w.type = "button"; w.addEventListener("click", () => { hideTip(); onStation(st.key); }); }
+      w.className = "w-st" + (out ? " out" : "");
+      w.style.setProperty("--d", `${i * 35}ms`);
+      w.style.setProperty("--s", (0.78 + Math.sqrt(st.visits) * 0.22).toFixed(2));
+      w.textContent = short(st.key);
+      w.addEventListener("pointermove", (e) => showTip(e, `<b>${st.name}</b><span>${out ? "hier war ich draußen" : `${st.visits}× gehalten, nie ausgestiegen`}${w.tagName === "BUTTON" ? ` · ${KLICK}: auf der Karte` : ""}</span>`));
+      w.addEventListener("pointerleave", hideTip);
+      box.appendChild(w);
+    });
   }
 
   // (09) Züge: jede Zugnummer als Schild; drüberfahren zeigt die Fahrt
@@ -395,25 +374,10 @@ export function createStats(data, root, { onStation, onTrip }) {
     onEnter(8, () => setTimeout(() => box.closest(".sl").classList.add("settled"), trains.length * 40 + 600));
   }
 
-  // (01) Kopf: Streckennetz zeichnet sich und kippt mit der Maus
+  // (01) Kopf: Streckennetz als 3D-Relief, je öfter gefahren, desto höher
   {
-    const net = $("#s-net"), wrap = $("#s-net-wrap");
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const t of trips) { x0 = Math.min(x0, t.bbox[0]); y0 = Math.min(y0, t.bbox[1]); x1 = Math.max(x1, t.bbox[2]); y1 = Math.max(y1, t.bbox[3]); }
-    const sc = 560 / Math.max(x1 - x0, y1 - y0), Wv = (x1 - x0) * sc + 40, Hv = (y1 - y0) * sc + 40;
-    const P = ([x, y]) => `${((x - x0) * sc + 20).toFixed(1)},${((y1 - y) * sc + 20).toFixed(1)}`;
-    net.setAttribute("viewBox", `0 0 ${Wv.toFixed(0)} ${Hv.toFixed(0)}`);
-    trips.forEach((t, i) => node(net, "polyline", { points: t.pts.filter((_, k) => k % 3 === 0 || k === t.pts.length - 1).map(P).join(" "), class: "n-line", pathLength: 1, style: `--d:${200 + i * 110}ms` }));
-    for (const s of stations.values()) {
-      const [cx, cy] = P(s.w).split(",");
-      node(net, "circle", { cx, cy, r: (2 + Math.sqrt(s.visits) * 1.8).toFixed(1), class: s.terminal ? "n-st big" : "n-st" });
-      if (s.terminal && s.visits >= 4) node(net, "text", { x: Number(cx) + 9, y: Number(cy) + 4, class: "n-lbl" }, short(s.key));
-    }
-    wrap.addEventListener("pointermove", (e) => {
-      const r = wrap.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width - 0.5, my = (e.clientY - r.top) / r.height - 0.5;
-      net.style.transform = `perspective(900px) rotateX(${32 - my * 18}deg) rotateZ(${-8 + mx * 16}deg)`;
-    });
-    wrap.addEventListener("pointerleave", () => (net.style.transform = ""));
+    const net = createNet3D($("#s-net-wrap"), { trips, stations, short, showTip, hideTip, onTrip, touch: TOUCH, klick: KLICK });
+    onEnter(0, () => net.start());
   }
   $("#s-to-map").addEventListener("click", () => onStation(null));
 
