@@ -141,14 +141,22 @@ export function createMap(data, el) {
 
   // ---------------- Zeichnen in die Szene (Graustufen: dunkel = Tinte) ----------------
   const gray = (ink) => { const v = Math.round(255 * (1 - clamp(ink, 0, 1))); return `rgb(${v},${v},${v})`; };
+  // Linie in den Pfad; Stücke, die ganz außerhalb des Bildes liegen, werden weggelassen (sonst muss der Rasterer
+  // riesige unsichtbare Umrisse berechnen, besonders bei naher Kamera)
+  const CLIPM = 80;
+  const outCode = (X, Y) => (X < -CLIPM ? 1 : X > W + CLIPM ? 2 : 0) | (Y < -CLIPM ? 4 : Y > H + CLIPM ? 8 : 0);
   function pathLine(b, g, upTo = Infinity) {
-    let pen = false;
+    let pen = false, has = false, pX = 0, pY = 0, pC = 0;
     const n = Math.min(g.length, upTo);
     for (let i = 0; i < n; i += 2) {
       const c = cs(g[i], g[i + 1], 0);
-      if (c[2] < NEAR) { pen = false; continue; }
-      const X = sx(c), Y = sy(c);
-      if (!pen) { b.moveTo(X, Y); pen = true; } else b.lineTo(X, Y);
+      if (c[2] < NEAR) { pen = false; has = false; continue; }
+      const X = sx(c), Y = sy(c), C = outCode(X, Y);
+      if (has && (pC & C) === 0) {
+        if (!pen) { b.moveTo(pX, pY); pen = true; }
+        b.lineTo(X, Y);
+      } else if (has) pen = false;
+      pX = X; pY = Y; pC = C; has = true;
     }
   }
   function pathPartial(b, t, prog) {
@@ -243,14 +251,15 @@ export function createMap(data, el) {
     const c = s.city;
     b.globalAlpha = alpha;
     b.lineCap = "round";
+    const rl = (c.rr ?? Infinity) + 150; // Straßen und Gleise nur so weit wie die sichtbare Stadt
     b.strokeStyle = gray(0.16); b.lineWidth = 6; b.beginPath();
-    for (const l of c.road) if (l.cls >= 2) pathLine(b, l.g);
+    for (const l of c.road) if (l.cls >= 2 && l.gd < rl) pathLine(b, l.g);
     b.stroke();
     b.lineWidth = 3; b.beginPath();
-    for (const l of c.road) if (l.cls < 2) pathLine(b, l.g);
+    for (const l of c.road) if (l.cls < 2 && l.gd < rl) pathLine(b, l.g);
     b.stroke();
     b.strokeStyle = gray(0.42); b.lineWidth = 1.6; b.beginPath();
-    for (const l of c.rail) pathLine(b, l.g);
+    for (const l of c.rail) if (l.gd < rl) pathLine(b, l.g);
     b.stroke();
     // Schein unter deinen Strecken (die scharfe Linie liegt in der oberen Ebene)
     b.strokeStyle = gray(0.5); b.lineWidth = 34; b.beginPath();
@@ -407,8 +416,42 @@ export function createMap(data, el) {
       const hot = list.filter(([t]) => hoverSet.has(t.no));
       band(hoverSet.size && !ride ? list.filter(([t]) => !hoverSet.has(t.no)) : list, hoverSet.size && !ride ? 5 : 8);
       if (hot.length && !ride) band(hot, 12);
+      // Endpunkte (Start, Ziel) und Halte als Punkte auf dem Band, damit die Linie nicht einfach im Bahnhof aufhört
+      const ends = new Map(), halts = new Map();
+      for (const [t, k] of list) {
+        const L = t.len * k;
+        // ein Endpunkt pro Bahnhof (die Streckenenden liegen in den Daten teils ein paar Meter auseinander)
+        if (!ends.has(t.from.key)) ends.set(t.from.key, t.pts[0]);
+        if (k >= 1 && !ends.has(t.to.key)) ends.set(t.to.key, t.pts[t.pts.length - 1]);
+        for (const h of haltPts(t)) if (h.s <= L + 1e-6) halts.set(h.key, h.p);
+      }
+      for (const key of ends.keys()) halts.delete(key); // wo eine Fahrt endet, kein zusätzlicher Haltepunkt
+      const onScreen = (p) => { const c = cs(p[0], p[1], 0); return c[2] > NEAR && sx(c) > -20 && sx(c) < W + 20 && sy(c) > -20 && sy(c) < H + 20 ? c : null; };
+      for (const p of halts.values()) {
+        const c = onScreen(p); if (!c) continue;
+        ctx.beginPath(); ctx.arc(sx(c), sy(c), 7, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 3.2; ctx.strokeStyle = "#111"; ctx.stroke();
+      }
+      for (const p of ends.values()) {
+        const c = onScreen(p); if (!c) continue;
+        ctx.beginPath(); ctx.arc(sx(c), sy(c), 12, 0, 7); ctx.fillStyle = "#111"; ctx.fill(); ctx.lineWidth = 3.5; ctx.strokeStyle = "#fff"; ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx(c), sy(c), 4, 0, 7); ctx.fillStyle = "#fff"; ctx.fill();
+      }
       ctx.globalAlpha = 1;
     }
+  }
+
+  // Halte einer Fahrt (ohne Start und Ziel) als nächstgelegener Punkt auf der Strecke, mit Lage entlang der Strecke
+  function haltPts(t) {
+    if (t.halts) return t.halts;
+    t.halts = [];
+    for (const k of t.p.halte) {
+      const st = stations.get(k);
+      if (!st || st === t.from || st === t.to) continue;
+      let bi = 0, bd = Infinity;
+      for (let i = 0; i < t.pts.length; i++) { const d = (t.pts[i][0] - st.w[0]) ** 2 + (t.pts[i][1] - st.w[1]) ** 2; if (d < bd) { bd = d; bi = i; } }
+      if (bd < 1) t.halts.push({ key: k, p: t.pts[bi], s: t.cum[bi] }); // nur wenn die Strecke wirklich dort vorbeiführt (< 1 km)
+    }
+    return t.halts;
   }
 
   function drawStationDots(ctx, A) {
@@ -474,7 +517,9 @@ export function createMap(data, el) {
   const need = () => { dirty = true; if (!raf && active) raf = requestAnimationFrame(frame); };
   const cellFor = (d) => {
     const c = d < 0.95 ? CELL_TRAIN + (CELL_CITY - CELL_TRAIN) * clamp((d - 0.17) / 0.78, 0, 1) : CELL_CITY + (CELL_MAP - CELL_CITY) * clamp((d - 0.95) / 4, 0, 1);
-    return Math.round(c * 2) / 2;
+    // während Zug- und Kamerafahrten ein gröberes Raster (deutlich weniger Rechenarbeit), am Bahnhof wieder fein
+    const move = mode === "ride" || mode === "go" || mode === "enter" || mode === "leave" ? 0.5 : 0;
+    return Math.round((c + move) * 2) / 2;
   };
   function cityCandidate() {
     if (here && mode !== "map" && mode !== "ride") return here;
@@ -591,6 +636,7 @@ export function createMap(data, el) {
       noise: LOW ? (P < 1 ? 0.2 * (1 - P) : 0) : P < 1 ? 0.3 * (1 - P) + 0.06 : 0.07,
       time: t, shift: sh,
       lens: lens.k > 0.01 ? { x: lens.x, y: lens.y, r: 120, k: lens.k } : null, holes: holes && holes.m,
+      ss: mode === "ride" || mode === "go" || mode === "enter" || mode === "leave" ? 1 : 2, // in Bewegung gröber abtasten
     }, (ctx) => { drawVectors(ctx, city, ca, t); if (ca < 1) drawStationDots(ctx, 1 - ca); drawLabels(ctx); });
     // Kilometerzähler in der Überschrift läuft mit der Eröffnung
     const km = Math.round(P * totalKm);

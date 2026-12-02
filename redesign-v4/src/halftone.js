@@ -14,7 +14,9 @@ export class Halftone {
     this.ov = overlay || null;
     this.octx = overlay ? overlay.getContext("2d") : null;
     this.scene = document.createElement("canvas");
-    this.s = this.scene.getContext("2d");
+    // im Arbeitsspeicher (nicht auf der Grafikkarte): wird jedes Bild ausgelesen, ein Rückkopieren von der GPU
+    // würde den Prozessor jedes Mal warten lassen
+    this.s = this.scene.getContext("2d", { willReadFrequently: true });
     this.buf = document.createElement("canvas");
     this.b = this.buf.getContext("2d", { willReadFrequently: true });
     this.cell = cell;
@@ -54,8 +56,7 @@ export class Halftone {
     this.bh = Math.floor(this.cv.height / cp);
     this.buf.width = this.bw;
     this.buf.height = this.bh;
-    this.scene.width = this.bw * 2 + 2 * M;
-    this.scene.height = this.bh * 2 + 2 * M;
+    this.ss = 0; // Szene wird beim nächsten Bild in passender Größe angelegt
     this.masks = [];
     for (let l = 0; l <= LEVELS; l++) {
       const r = Math.sqrt(l / LEVELS) * cp * 0.6, m = [], c0 = (cp - 1) / 2;
@@ -67,15 +68,22 @@ export class Halftone {
   // shift: Verschiebung in Zellen (Glitzern); after(ctx): scharfe Ebene darüber
   // lens: { x, y, r, k } in CSS-Pixeln: um den Mauszeiger werden die Punkte vergrößert (Lupe) und dunkler
   // holes: Maske in Zellauflösung (Uint8Array bw*bh); wo sie gesetzt ist, kommt kein Punkt (hinter Schrift)
-  render(draw, key, { noise = 0, time = 0, shift = [0, 0], lens = null, holes = null } = {}, after) {
+  // ss: Proben pro Zelle (2 = fein, 1 = grob/schnell, z. B. während Kamerafahrten)
+  render(draw, key, { noise = 0, time = 0, shift = [0, 0], lens = null, holes = null, ss = 2 } = {}, after) {
     if (!this.W) return;
+    if (ss !== this.ss) {
+      this.ss = ss;
+      this.scene.width = this.bw * ss + 2 * M;
+      this.scene.height = this.bh * ss + 2 * M;
+      this.lastKey = null;
+    }
     if (key !== this.lastKey) {
       const s = this.s;
       s.setTransform(1, 0, 0, 1, 0, 0);
       s.globalAlpha = 1;
       s.fillStyle = "#fff";
       s.fillRect(0, 0, this.scene.width, this.scene.height);
-      s.setTransform((this.bw * 2) / this.W, 0, 0, (this.bh * 2) / this.H, M, M);
+      s.setTransform((this.bw * ss) / this.W, 0, 0, (this.bh * ss) / this.H, M, M);
       draw(s);
       this.lastKey = key;
     }
@@ -84,7 +92,7 @@ export class Halftone {
     b.imageSmoothingEnabled = true;
     b.fillStyle = "#fff";
     b.fillRect(0, 0, this.bw, this.bh);
-    b.drawImage(this.scene, M + shift[0] * 2, M + shift[1] * 2, this.bw * 2, this.bh * 2, 0, 0, this.bw, this.bh);
+    b.drawImage(this.scene, M + shift[0] * ss, M + shift[1] * ss, this.bw * ss, this.bh * ss, 0, 0, this.bw, this.bh);
     const data = b.getImageData(0, 0, this.bw, this.bh).data;
     const u = this.u32, CW = this.cv.width, cp = this.cp, masks = this.masks, ink = this.ink;
     u.fill(this.paper);

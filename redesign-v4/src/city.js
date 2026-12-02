@@ -346,11 +346,13 @@ export async function loadCity(key, w, kx, opts = {}, onGrow) {
   const lines = (arr, off = 0) =>
     arr.map((l) => {
       const m = (l.length - off) / 2, g = new Float64Array(m * 2);
+      let gd = Infinity; // kleinster Abstand zum Bahnhof (Meter), damit weit entfernte Linien übersprungen werden können
       for (let i = 0; i < m; i++) {
-        const [X, Y] = toW(l[off + 2 * i], l[off + 2 * i + 1]);
+        const x = l[off + 2 * i], y = l[off + 2 * i + 1], [X, Y] = toW(x, y);
         g[2 * i] = X; g[2 * i + 1] = Y;
+        gd = Math.min(gd, Math.hypot(x, y));
       }
-      return { g, cls: off ? l[0] : 0 };
+      return { g, cls: off ? l[0] : 0, gd };
     });
   const areas = (d.wa || []).map(([o, hs]) => {
     const conv = (ring) => { const m = ring.length / 2, g = new Float64Array(m * 2); for (let i = 0; i < m; i++) { const [X, Y] = toW(ring[2 * i], ring[2 * i + 1]); g[2 * i] = X; g[2 * i + 1] = Y; } return g; };
