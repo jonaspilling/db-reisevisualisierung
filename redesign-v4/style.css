@@ -83,7 +83,7 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .map-head, .year { transition: opacity 400ms; }
 .view-map.station .map-head, .view-map.station .year { opacity: 0; pointer-events: none; }
 .view-map:not(.station) .card { pointer-events: none; }
-.view-map.station #map { cursor: grab; }
+.view-map.station #map { cursor: default; }
 
 .card {
   position: absolute;

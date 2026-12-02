@@ -329,17 +329,32 @@ export async function loadCity(key, w, kx, opts = {}, onGrow) {
   if (!r.ok) return null;
   const d = await r.json();
   const toW = (x, y) => [w[0] + (x / 1000) * kx, w[1] + y / 1000];
-  const recs = d.b.filter((rec) => rec[0] > 2 && rec[7].length >= 6).map((rec) => [Math.hypot(rec[7][0], rec[7][1]), rec]).sort((a, b) => a[0] - b[0]);
+  // Abstand zum nächsten Gleis meiner Fahrten: Häuser entlang der Ein- und Ausfahrt werden mit dem Kern gebaut
+  const S = opts.track || [], [CM, CX] = opts.corr || [0, 0];
+  const trackD = (px, py) => {
+    let best = Infinity;
+    for (let i = 0; i < S.length; i += 4) {
+      const ax = S[i], ay = S[i + 1], dx = S[i + 2] - ax, dy = S[i + 3] - ay, L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
+      best = Math.min(best, (ax + dx * t - px) ** 2 + (ay + dy * t - py) ** 2);
+    }
+    return Math.sqrt(best);
+  };
+  const recs = d.b.filter((rec) => rec[0] > 2 && rec[7].length >= 6).map((rec) => {
+    const gd = Math.hypot(rec[7][0], rec[7][1]);
+    const td = gd < CX ? trackD(rec[7][0], rec[7][1]) : Infinity;
+    return [gd, rec, td, td < CM + 30 ? 0 : gd];
+  }).sort((a, b) => a[3] - b[3]);
   const buildings = [];
   let i = 0;
   const buildOne = () => {
-    const [gd, rec] = recs[i++];
+    const [gd, rec, td] = recs[i++];
     fixHeight(rec, opts);
-    try { const m = buildMesh(rec, toW); m.gd = gd; buildings.push(m); } catch { /* kaputte Geometrie überspringen */ }
+    try { const m = buildMesh(rec, toW); m.gd = gd; m.td = td - m.rad * 1000; buildings.push(m); } catch { /* kaputte Geometrie überspringen */ }
   };
   // Kern in kurzen Portionen (laufende Kamerafahrten stocken nicht)
   let t0 = performance.now();
-  while (i < recs.length && recs[i][0] < CORE_M) {
+  while (i < recs.length && recs[i][3] < CORE_M) {
     buildOne();
     if (performance.now() - t0 > 6) { await new Promise((r) => setTimeout(r, 0)); t0 = performance.now(); }
   }

@@ -247,6 +247,22 @@ export function createMap(data, el) {
     return best;
   }
   function polyPath(b, f, P) { b.beginPath(); f.i.forEach((i, k) => (k ? b.lineTo(sx(P[i]), sy(P[i])) : b.moveTo(sx(P[i]), sy(P[i])))); b.closePath(); }
+  // Abstand jedes Hauses zu den Gleisen meiner Fahrten (Meter): entlang der Strecke, wo Zug und Kamera
+  // ein- und ausfahren, stehen die Häuser schon, bevor der Rest der Stadt da ist
+  const CORR_M = 120, CORR_MAX = 1800;
+  // Gleise aller meiner Fahrten durch diesen Bahnhof, in Metern um den Bahnhof (für city.js)
+  function trackSegs(s) {
+    const w = base(s), kx = s.kx, out = [];
+    const toM = (X, Y) => [((X - w[0]) / kx) * 1000, (Y - w[1]) * 1000];
+    for (const no of s.thru) {
+      const g = trips[no].g;
+      for (let i = 2; i < g.length; i += 2) {
+        const p = toM(g[i - 2], g[i - 1]), q = toM(g[i], g[i + 1]);
+        if (Math.min(Math.hypot(p[0], p[1]), Math.hypot(q[0], q[1])) < CORR_MAX + 1500) out.push(p[0], p[1], q[0], q[1]);
+      }
+    }
+    return out;
+  }
   function drawCity(b, s, alpha) {
     const c = s.city;
     b.globalAlpha = alpha;
@@ -269,19 +285,23 @@ export function createMap(data, el) {
     const list = [];
     const rr = c.rr ?? Infinity;
     for (const bd of c.buildings) {
-      if (bd.gd > rr) continue;
+      const onTrack = bd.td < CORR_M && bd.gd < CORR_MAX;
+      if (bd.gd > rr && !onTrack) continue;
       const cc = cs(bd.c[0], bd.c[1], bd.c[2]);
       if (cc[2] < NEAR) continue;
       const X = sx(cc), Y = sy(cc), pr = ((bd.rad + bd.h) * FOC) / cc[2];
       if (X + pr < 0 || X - pr > W || Y + pr < 0 || Y - pr > H || pr < (LOW ? 4 : cityMoving ? 3 : 1.5)) continue;
-      list.push([bd, groundDist(bd)]);
+      // Häuser am Rand des Aufbaus wachsen aus dem Boden
+      const rise = rr === Infinity || bd.station || onTrack ? 1 : Math.min(1, (rr - bd.gd) / RISE_M);
+      list.push([bd, groundDist(bd), rise * rise * (3 - 2 * rise)]);
     }
     list.sort((p, q) => q[1] - p[1]);
     const roofs = [];
-    for (const [bd] of list) {
+    for (const [bd, , k] of list) {
+      if (k < 0.04) continue;
       const P = new Array(bd.V.length / 3);
       let ok = true;
-      for (let i = 0; i < P.length; i++) { P[i] = cs(bd.V[3 * i], bd.V[3 * i + 1], bd.V[3 * i + 2]); if (P[i][2] < NEAR) ok = false; }
+      for (let i = 0; i < P.length; i++) { P[i] = cs(bd.V[3 * i], bd.V[3 * i + 1], bd.V[3 * i + 2] * k); if (P[i][2] < NEAR) ok = false; }
       if (!ok) continue;
       const faces = [];
       for (const f of bd.F) {
@@ -533,6 +553,11 @@ export function createMap(data, el) {
   // Lupe um den Mauszeiger (nur Kartenübersicht): weich nachgezogen, blendet ein und aus
   const lens = { x: 0, y: 0, tx: 0, ty: 0, k: 0, on: false };
   let cityMoving = false;
+  // Stadtaufbau: unterwegs nur ein kleiner Kern, am Bahnhof wachsen die Häuser von innen nach außen hoch
+  const CITY_FULL = 1250, RISE_M = 200, RISE_V = 170, RISE_STEP = 30;
+  // Kamerafahrt zum Bahnhof (ohne Zug): nur der Bahnhof, danach wächst alles von dort aus
+  const flyIn = () => (mode === "go" || mode === "enter") && !ride;
+  const cityTarget = () => (cityMoving ? (flyIn() ? 90 : LOW ? 240 : 320) : CITY_FULL + RISE_M);
   // Maske in Form der Bahnhofsschrift: jedes Wort an seiner Stelle nachgezeichnet, mit dickem Rand (Abstand zu den
   // Buchstaben), in Zellauflösung. Nur neu, wenn sich Lage, Text oder Raster ändern.
   const maskCv = document.createElement("canvas"), maskCtx = maskCv.getContext("2d", { willReadFrequently: true });
@@ -615,16 +640,16 @@ export function createMap(data, el) {
       // in Bewegung (Zug, Kamerafahrt) nur eine kleinere, einfachere Stadt; steht man am Bahnhof, wächst sie
       // langsam auf die volle Größe
       cityMoving = !(mode === "station" && !fly && !seq);
-      const target = cityMoving ? (LOW ? 380 : 560) : 1250;
+      const target = cityTarget();
       const dt = Math.min(0.1, (now - (c.rrT || now)) / 1000);
       c.rrT = now;
       if (c.rr0 == null) c.rr0 = 80;
-      c.rr0 = c.rr0 < target ? Math.min(target, c.rr0 + dt * (cityMoving ? 900 : 300)) : Math.max(target, c.rr0 - dt * 700);
-      // in Stufen (nicht jedes Bild neu zeichnen): am Bahnhof wächst die Stadt in Ringen von 120 m
-      c.rr = c.rr0 >= 1250 ? Infinity : cityMoving ? c.rr0 : Math.ceil(c.rr0 / 120) * 120;
+      c.rr0 = c.rr0 < target ? Math.min(target, c.rr0 + dt * (cityMoving ? 900 : RISE_V)) : flyIn() ? c.rr0 : Math.max(target, c.rr0 - dt * 700);
+      // in Stufen (nicht jedes Bild neu zeichnen): am Bahnhof wachsen die Häuser in Ringen aus dem Boden
+      c.rr = c.rr0 >= CITY_FULL + RISE_M ? Infinity : cityMoving ? c.rr0 : Math.ceil(c.rr0 / RISE_STEP) * RISE_STEP;
     } else if (city && typeof city.city === "object") { city.city.rr0 = null; city.city.rrT = 0; }
     if (ca <= 0) city = null;
-    const revealing = !!(city && city.city.rr !== Infinity && city.city.rr0 !== (cityMoving ? (LOW ? 380 : 560) : 1250));
+    const revealing = !!(city && city.city.rr !== Infinity && city.city.rr0 !== cityTarget() && !(flyIn() && city.city.rr0 > cityTarget()));
     // Pixel hinter der Bahnhofsüberschrift aussparen
     const holes = el.head && el.head.classList.contains("on") && !el.root.classList.contains("riding") ? headMask() : null;
     ht.setCell(cellFor(cam.dist));
@@ -932,7 +957,7 @@ export function createMap(data, el) {
     if (s.city && typeof s.city === "object") return Promise.resolve(s.city);
     if (!s.cityP) {
       s.city = "loading";
-      s.cityP = loadCity(s.key, base(s), s.kx, SPOT[s.key], need).then((c) => { stationCluster(c, SPOT[s.key]); s.city = c; return c; });
+      s.cityP = loadCity(s.key, base(s), s.kx, { ...SPOT[s.key], track: trackSegs(s), corr: [CORR_M, CORR_MAX] }, need).then((c) => { stationCluster(c, SPOT[s.key]); s.city = c; return c; });
     }
     return s.cityP;
   }
@@ -1036,7 +1061,8 @@ export function createMap(data, el) {
   el.canvas.addEventListener("pointermove", (e) => {
     if (e.pointerType === "mouse") { lens.tx = e.clientX; lens.ty = e.clientY; if (!lens.on) { lens.on = true; lens.x = e.clientX; lens.y = e.clientY; } need(); }
     if (drag) { drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
-    if (mode !== "map" || fly || seq) return;
+    // außerhalb der Übersicht ist der Hintergrund nicht klickbar: normaler Mauszeiger
+    if (mode !== "map" || fly || seq) { el.canvas.style.cursor = ""; return; }
     const s = pick(e.clientX, e.clientY);
     if (s !== hoverStation) { hoverStation = s; need(); if (s && SPOT[s.key]) ensureCity(s); } // Stadt schon beim Darüberfahren vorladen
     el.tip.hidden = !s;
