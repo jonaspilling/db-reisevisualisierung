@@ -1,6 +1,6 @@
 // Tab "Stats": eine Statistik pro Bildschirm. Die Seite rastet Folie für Folie ein; jede Folie hat eine große
 // Aussage und genau eine Grafik, die beim Ankommen startet und auf Zeiger und Klick reagiert.
-import { nice, nf, hm } from "./data.js";
+import { nice, nf, hm, COS0 } from "./data.js";
 import { scramble } from "./cursor.js";
 import { createNet3D } from "./net3d.js";
 
@@ -25,6 +25,35 @@ export function createStats(data, root, { onStation, onTrip }) {
   const outAt = new Set(trips.flatMap((t) => [t.p.start, t.p.ziel, ...(t.p.umstiege || "").split(",").map((x) => x.trim())]).filter((k) => stations.has(k)));
   const allSt = [...stations.values()].sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name));
   const onlySeen = allSt.filter((x) => !outAt.has(x.key));
+  // Wochentage (Montag zuerst)
+  const DAY = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+  const dateOf = (t) => { const [d, m, y] = t.p.datum.split(".").map(Number); return new Date(y, m - 1, d); };
+  const wd = (t) => (dateOf(t).getDay() + 6) % 7;
+  const dayTrips = DAY.map((_, i) => trips.filter((t) => wd(t) === i));
+  const dayMax = Math.max(...dayTrips.map((l) => l.length));
+  const topDays = DAY.filter((_, i) => dayTrips[i].length === dayMax);
+  const topDaysN = topDays.length * dayMax;
+  const weekend = dayTrips[5].length + dayTrips[6].length;
+  // Pausen zwischen zwei Fahrten (Tage)
+  const byDate = trips.slice().sort((a, b) => dateOf(a) - dateOf(b));
+  const gaps = byDate.slice(1).map((t, i) => ({ a: byDate[i], b: t, d: Math.round((dateOf(t) - dateOf(byDate[i])) / 864e5) }));
+  const gapMax = gaps.reduce((a, g) => (g.d > a.d ? g : a), gaps[0]);
+  const gapAvg = gaps.reduce((a, g) => a + g.d, 0) / gaps.length;
+  // Länder: jeder Streckenpunkt grob einem Land zugeordnet (Grenzen bei Aachen, Lille und Kufstein)
+  const R = 6371, lonlat = ([x, y]) => [((x / COS0) / R) * (180 / Math.PI), (y / R) * (180 / Math.PI)];
+  const land = ([lon, lat]) => (lat < 47.6 && lon > 10.5 ? "Österreich" : lat > 50.25 && lon < 3.2 ? "Frankreich" : lat > 50.25 && lon < 6.02 ? "Belgien" : "Deutschland");
+  const landKm = new Map(), landTrips = new Map();
+  for (const t of trips) {
+    const scale = t.km / t.cum[t.cum.length - 1];
+    for (let i = 1; i < t.pts.length; i++) {
+      const L = land(lonlat(t.pts[i]));
+      landKm.set(L, (landKm.get(L) || 0) + (t.cum[i] - t.cum[i - 1]) * scale);
+      if (!landTrips.has(L)) landTrips.set(L, new Set());
+      landTrips.get(L).add(t);
+    }
+  }
+  const lands = [...landKm.entries()].sort((a, b) => b[1] - a[1]);
+  const abroad = totalKm - (landKm.get("Deutschland") || 0);
   const byKm = trips.slice().sort((a, b) => b.km - a.km);
   const longest = byKm[0], shortest = byKm[byKm.length - 1];
   const earliest = trips.reduce((a, t) => (toMin(t.p.abfahrt) < toMin(a.p.abfahrt) ? t : a), trips[0]);
@@ -57,6 +86,9 @@ export function createStats(data, root, { onStation, onTrip }) {
     { id: "monate", nav: "Monate" },
     { id: "fenster", nav: "Fenster", dark: true },
     { id: "zuege", nav: "Züge", rev: true },
+    { id: "woche", nav: "Woche" },
+    { id: "pause", nav: "Pause", dark: true, rev: true },
+    { id: "laender", nav: "Länder" },
     { id: "ende", nav: "Karte" },
   ];
   const kick = (i, txt) => `<p class="k mono"><span>(${String(i + 1).padStart(2, "0")})</span>${txt}</p>`;
@@ -174,10 +206,46 @@ export function createStats(data, root, { onStation, onTrip }) {
     </div>
   </section>
 
-  <section class="sl end" data-i="9">
+  <section class="sl" data-i="9">
+    <div class="sl-in">
+      <div class="t">
+        ${kick(9, "Wochentage")}
+        <p class="mega"><b>${topDaysN}</b><small>von ${trips.length}</small></p>
+        <h2 class="h">Fahrten an<br><span class="g">${topDays.map((d) => d + "en").join(" und ")}.</span></h2>
+        <p class="n mono" id="cap-week">Ein Kästchen ist eine Fahrt. Am Wochenende nur ${weekend}. ${KLICK}: mitfahren.</p>
+      </div>
+      <div class="v"><div class="wk" id="c-week"></div></div>
+    </div>
+  </section>
+
+  <section class="sl dark rev" data-i="10">
+    <div class="sl-in">
+      <div class="t">
+        ${kick(10, "Pause")}
+        <p class="mega"><b data-count="${gapMax.d}">0</b><small>Tage</small></p>
+        <h2 class="h">ohne Fernzug.<br><span class="g">${gapMax.a.p.datum.slice(0, 6)} bis ${gapMax.b.p.datum.slice(0, 6)}</span></h2>
+        <p class="n mono" id="cap-pause">Jeder Bogen ist die Zeit zwischen zwei Fahrten, so hoch wie lang. Im Schnitt ${nf(gapAvg)} Tage, am kürzesten ${Math.min(...gaps.map((g) => g.d))}.</p>
+      </div>
+      <div class="v"><div id="c-pause"></div></div>
+    </div>
+  </section>
+
+  <section class="sl" data-i="11">
+    <div class="sl-in">
+      <div class="t">
+        ${kick(11, "Länder")}
+        <p class="mega"><b>${lands.length}</b><small>Länder</small></p>
+        <h2 class="h">${lands.slice(0, 2).map((l) => l[0]).join(", ")},<br><span class="g">${lands.slice(2).map((l) => l[0]).join(", ")}.</span></h2>
+        <p class="n mono" id="cap-land">${nf(abroad)} km im Ausland, das sind ${nf((abroad / totalKm) * 100)} %. Der Rest: Deutschland.</p>
+      </div>
+      <div class="v"><div class="ld" id="c-land"></div></div>
+    </div>
+  </section>
+
+  <section class="sl end" data-i="12">
     <div class="sl-in one">
       <div class="t">
-        ${kick(9, "Und jetzt")}
+        ${kick(12, "Und jetzt")}
         <h2 class="h">Genug Zahlen.<br><span class="g">Ab auf die Karte.</span></h2>
         <button type="button" class="pill dark go" id="s-to-map">Zur Karte →</button>
       </div>
@@ -337,6 +405,63 @@ export function createStats(data, root, { onStation, onTrip }) {
       g.addEventListener("pointerleave", () => { s.classList.remove("focus"); g.classList.remove("on"); });
     });
     $("#c-months").appendChild(s);
+  }
+
+  // (10) Wochentage: je Tag ein Stapel, ein Kästchen pro Fahrt
+  {
+    const box = $("#c-week"), cap = $("#cap-week"), base = cap.textContent;
+    DAY.forEach((d, i) => {
+      const col = document.createElement("div");
+      col.className = "wk-col" + (dayTrips[i].length === dayMax ? " hi" : "");
+      const stack = document.createElement("div"); stack.className = "wk-stack";
+      dayTrips[i].forEach((t, k) => {
+        const q = document.createElement("button");
+        q.type = "button"; q.className = "wk-q"; q.style.setProperty("--d", `${i * 90 + k * 110}ms`);
+        q.setAttribute("aria-label", tripLine(t));
+        q.addEventListener("pointerenter", () => (cap.innerHTML = `<b>${d}, ${tripLine(t)}</b>`));
+        q.addEventListener("pointerleave", () => (cap.textContent = base));
+        q.addEventListener("click", () => onTrip(t.no));
+        stack.appendChild(q);
+      });
+      col.append(stack);
+      col.insertAdjacentHTML("beforeend", `<b class="wk-n">${dayTrips[i].length || "–"}</b><span class="wk-l mono">${d.slice(0, 2)}</span>`);
+      box.appendChild(col);
+    });
+  }
+
+  // (11) Pause: Zeitleiste übers Jahr, Bögen zwischen den Fahrten, der längste hell
+  {
+    const Wd = 760, H = 380, base = H - 40, y0 = new Date(2026, 0, 1), X = (dt) => 20 + ((dt - y0) / 864e5 / 365) * (Wd - 40);
+    const sv = svg(Wd, H + 10, "pause"), cap = $("#cap-pause"), capBase = cap.textContent;
+    node(sv, "line", { x1: 20, y1: base, x2: Wd - 20, y2: base, class: "axis" });
+    MONTHS.forEach((m, i) => node(sv, "text", { x: X(new Date(2026, i, 15)), y: base + 26, class: "lbl", "text-anchor": "middle" }, m));
+    const hMax = base - 30;
+    gaps.forEach((g, i) => {
+      const xa = X(dateOf(g.a)), xb = X(dateOf(g.b)), h = Math.max(6, (g.d / gapMax.d) * hMax);
+      const path = node(sv, "path", { d: `M${xa},${base} C${xa},${base - h * 1.33} ${xb},${base - h * 1.33} ${xb},${base}`, class: "arc" + (g === gapMax ? " max" : ""), pathLength: 1, style: `--d:${i * 90}ms` });
+      if (g === gapMax) node(sv, "text", { x: (xa + xb) / 2, y: base - h - 12, class: "big", "text-anchor": "middle" }, `${g.d} Tage`);
+      const hit = node(sv, "path", { d: path.getAttribute("d"), class: "hit" });
+      hit.addEventListener("pointerenter", () => { path.classList.add("on"); cap.innerHTML = `<b>${g.d} ${g.d === 1 ? "Tag" : "Tage"}</b> · ${g.a.p.datum.slice(0, 6)} ${short(g.a.p.ziel)} … ${g.b.p.datum.slice(0, 6)} ${short(g.b.p.start)}`; });
+      hit.addEventListener("pointerleave", () => { path.classList.remove("on"); cap.textContent = capBase; });
+    });
+    byDate.forEach((t) => node(sv, "circle", { cx: X(dateOf(t)), cy: base, r: 4, class: "dot" }));
+    $("#c-pause").appendChild(sv);
+  }
+
+  // (12) Länder: Kilometer je Land als Balken, Ausland winzig
+  {
+    const box = $("#c-land"), cap = $("#cap-land"), base = cap.textContent, max = lands[0][1];
+    lands.forEach(([L, km], i) => {
+      const row = document.createElement("div");
+      row.className = "ld-row" + (i === 0 ? " home" : "");
+      row.style.setProperty("--w", Math.max(0.006, km / max).toFixed(4));
+      row.style.setProperty("--d", `${i * 160}ms`);
+      row.innerHTML = `<span class="ld-name">${L}</span><span class="ld-bar"><i></i></span><b class="ld-km mono">${nf(km)} km</b>`;
+      const list = [...landTrips.get(L)];
+      row.addEventListener("pointerenter", () => (cap.innerHTML = `<b>${L}</b> · ${list.length} von ${trips.length} Fahrten · ${nf((km / totalKm) * 100, km / totalKm < 0.01 ? 1 : 0)} %`));
+      row.addEventListener("pointerleave", () => (cap.textContent = base));
+      box.appendChild(row);
+    });
   }
 
   // (08) Fenster: alle Bahnhöfe als Namen, hell = ausgestiegen, grau = nur gehalten
