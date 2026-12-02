@@ -1134,6 +1134,24 @@ function label(text, X, Y, alpha = 1) {
   ctx.globalAlpha = 1;
 }
 
+// Abstand der Kamera (über dem Boden) zum nächsten Punkt des Gebäudegrundrisses. Gebäude überschneiden sich im
+// Grundriss nicht; nach diesem Abstand von fern nach nah gemalt, verdecken sie sich (fast immer) richtig.
+// Gebäude, die unter der Kamera liegen, bekommen ihren Abstand plus Höhenanteil, damit Hohes vorn bleibt.
+function groundDist(b) {
+  const V = b.V, n = b.lo.length / 2; // die ersten n Eckpunkte sind der Grundriss
+  let best = Infinity;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const ax = V[3 * i], ay = V[3 * i + 1], bx = V[3 * j], by = V[3 * j + 1];
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-12;
+    const t = clamp(((camX - ax) * dx + (camY - ay) * dy) / l2, 0, 1);
+    const ex = ax + dx * t - camX, ey = ay + dy * t - camY;
+    const d = ex * ex + ey * ey;
+    if (d < best) best = d;
+  }
+  return Math.sqrt(best);
+}
+
 let stationHit = [], stopHit = [];
 const pxmAtW = (w) => { const c = cs(w[0], w[1], 0); return c[2] > NEAR ? FOC / c[2] / 1000 : 0; };
 function frame(now) {
@@ -1191,14 +1209,7 @@ function frame(now) {
         if (b.station && k < 1) dash = [k * 400, 400];
       }
       projectB(b);
-      if ((b.station || calm) && px > 8) {
-        for (const f of b.F) {
-          if (!facing(b, f)) continue;
-          let d = 0;
-          for (const i of f.i) d += b._C[3 * i + 2];
-          list.push({ b, f, d: d / f.i.length, a: ba, dash, px });
-        }
-      } else list.push({ b, d: c[2], a: ba, dash, px });
+      list.push({ b, d: groundDist(b), a: ba, dash, px });
     }
   }
   // Der Zug wird nach allen Gebäuden gezeichnet (eigene Sortierung): so schneidet er nicht halb in Häuser
@@ -1211,9 +1222,18 @@ function frame(now) {
   for (const it of list) {
     const b = it.b;
     if (b.station) hit.add(b);
-    if (it.f) { drawFace(b, it.f, it.a, !busy && it.px > 40, it.dash); continue; }
-    if (it.px < 14 && !b.station && !it.dash) drawRoofOnly(b, it.a);
-    else for (const f of b.F) if (facing(b, f)) drawFace(b, f, it.a, !busy && it.px > 60, it.dash);
+    if (it.px < 14 && !b.station && !it.dash) { drawRoofOnly(b, it.a); continue; }
+    // innerhalb des Gebäudes: Wände von hinten nach vorn, dann die Dachflächen von hinten nach vorn
+    const fs = [];
+    for (const f of b.F) {
+      if (!facing(b, f)) continue;
+      let d = 0;
+      for (const i of f.i) d += b._C[3 * i + 2];
+      fs.push([f, (f.kind === 0 ? 1e6 : 0) + d / f.i.length]);
+    }
+    fs.sort((p, q) => q[1] - p[1]);
+    const detail = !busy && it.px > (b.station ? 40 : 60);
+    for (const [f] of fs) drawFace(b, f, it.a, detail, it.dash);
   }
   stationHit = [...hit];
   for (const it of trainList) drawTrainFace(it);
