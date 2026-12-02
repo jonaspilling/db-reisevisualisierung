@@ -129,9 +129,10 @@ export function createMap(data, el) {
   function drawOverview(b) {
     const P = introP();
     const hov = hover >= 0 ? trips[hover] : play ? play.t : null;
+    // Nur ein weicher Pixel-Schein um die Strecken; die exakten Linien zeichnet drawVectors scharf darüber
     b.lineJoin = b.lineCap = "round";
-    b.lineWidth = 3.6;
-    b.strokeStyle = gray(hov ? 0.3 : 0.92);
+    b.lineWidth = 11;
+    b.strokeStyle = gray(hov ? 0.1 : 0.26);
     b.beginPath();
     for (const t of trips) {
       if (t === hov) continue;
@@ -140,14 +141,12 @@ export function createMap(data, el) {
     }
     b.stroke();
     if (hov) {
-      b.lineWidth = 5;
-      b.strokeStyle = gray(1);
+      b.lineWidth = 16;
+      b.strokeStyle = gray(0.42);
       b.beginPath();
-      let head = null;
-      if (play && play.t === hov) head = pathPartial(b, hov, play.k);
+      if (play && play.t === hov) pathPartial(b, hov, play.k);
       else pathLine(b, hov.g);
       b.stroke();
-      if (head && head[2] > NEAR) { b.fillStyle = gray(1); b.beginPath(); b.arc(sx(head), sy(head), 9, 0, 7); b.fill(); }
     }
     const onHov = hov ? new Set(hov.p.halte) : null;
     for (const s of [...stations.values()].sort((a, c) => a.visits - c.visits)) {
@@ -196,9 +195,9 @@ export function createMap(data, el) {
     b.beginPath();
     for (const l of c.rail) pathLine(b, l.g);
     b.stroke();
-    // deine Strecken durch diesen Bahnhof (während einer Fahrt: nur die laufende, so weit sie gefahren ist)
-    b.strokeStyle = gray(0.95);
-    b.lineWidth = 4;
+    // deine Strecken: breiter Pixel-Schein im Raster (die scharfe Linie kommt in drawVectors darüber)
+    b.strokeStyle = gray(0.5);
+    b.lineWidth = 34;
     b.beginPath();
     if (ride) pathPartial(b, ride.t, clamp(ride.s / ride.t.len, 0, 1));
     else for (const t of trips) if (t.p.halte.includes(s.key)) pathLine(b, t.g);
@@ -270,6 +269,40 @@ export function createMap(data, el) {
     ctx.fillText(text, X, Y);
     ctx.globalAlpha = 1;
   }
+  // Scharfe Streckenlinien über dem Raster: die echten Streckendaten in voller Genauigkeit
+  function drawVectors(ctx, city, time) {
+    ctx.lineJoin = ctx.lineCap = "round";
+    if (city) {
+      // in der Stadt: weiß umrandetes schwarzes Band, darauf wandernde Striche in Fahrtrichtung
+      const list = ride ? [[ride.t, clamp(ride.s / ride.t.len, 0, 1)]] : trips.filter((t) => t.p.halte.includes(city.key)).map((t) => [t, 1]);
+      const path = () => { ctx.beginPath(); for (const [t, k] of list) pathPartial(ctx, t, k); };
+      path(); ctx.strokeStyle = "rgba(255,255,255,0.96)"; ctx.lineWidth = 14; ctx.stroke();
+      path(); ctx.strokeStyle = "#111"; ctx.lineWidth = 8; ctx.stroke();
+      path(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.4; ctx.setLineDash([7, 12]); ctx.lineDashOffset = -time * 45; ctx.stroke();
+      ctx.setLineDash([]);
+      return;
+    }
+    const P = introP();
+    const hov = hover >= 0 ? trips[hover] : play ? play.t : null;
+    ctx.strokeStyle = hov ? "#c2c2c2" : "#111";
+    ctx.lineWidth = hov ? 1.1 : 1.7;
+    ctx.beginPath();
+    for (const t of trips) {
+      if (t === hov) continue;
+      const tp = clamp((P * totalKm - t.kmBefore) / t.km, 0, 1);
+      if (tp > 0) pathPartial(ctx, t, tp);
+    }
+    ctx.stroke();
+    if (hov) {
+      ctx.beginPath();
+      let head = null;
+      if (play && play.t === hov) head = pathPartial(ctx, hov, play.k); else pathLine(ctx, hov.g);
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 6; ctx.stroke();
+      ctx.strokeStyle = "#111"; ctx.lineWidth = 2.8; ctx.stroke();
+      if (head && head[2] > NEAR) { ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(sx(head), sy(head), 5, 0, 7); ctx.fill(); }
+    }
+  }
+
   let hits = [];
   function drawLabels(ctx) {
     hits = [];
@@ -349,7 +382,7 @@ export function createMap(data, el) {
     ht.render((b) => (city ? drawCity(b, city, 1) : drawOverview(b)), {
       noise: LOW ? (introP() < 1 ? 0.2 * (1 - introP()) : 0) : introP() < 1 ? 0.35 * (1 - introP()) + 0.06 : city ? 0.07 : 0.05,
       time: t,
-      after: drawLabels,
+      after: (ctx) => { drawVectors(ctx, city, t); drawLabels(ctx); },
     });
     const busy = fly || seq || introP() < 1;
     if (busy || (mode === "station" && !LOW)) need();
@@ -380,10 +413,11 @@ export function createMap(data, el) {
     btn.style.left = `${pos[i] * 100}%`;
     btn.style.width = `${GAPF * 100}%`;
     btn.style.marginLeft = `${-GAPF * 50}%`;
-    btn.style.setProperty("--h", `${6 + 38 * (t.km / longest.km)}px`);
+    btn.style.setProperty("--h", `${8 + 40 * (t.km / longest.km)}px`);
+    btn.style.setProperty("--i", i);
     btn.setAttribute("aria-label", `${t.p.datum}: ${nice(t.p.start)} nach ${nice(t.p.ziel)}, ${nf(t.km)} km`);
-    const over = () => { hover = i; caption(tripCap(t)); mark(); need(); };
-    const out = () => { if (hover === i) { hover = -1; caption(play ? tripCap(play.t) : undefined); mark(); need(); } };
+    const over = () => { hover = i; caption(tripCap(t)); showTag(i); mark(); need(); };
+    const out = () => { if (hover === i) { hover = -1; caption(play ? tripCap(play.t) : undefined); showTag(-1); mark(); need(); } };
     btn.addEventListener("pointerenter", over);
     btn.addEventListener("focus", over);
     btn.addEventListener("pointerleave", out);
@@ -392,6 +426,17 @@ export function createMap(data, el) {
     el.track.appendChild(btn);
     return btn;
   });
+  // schwebende Datumsmarke über der Säule
+  const tag = el.track.querySelector("#ytag");
+  function showTag(i) {
+    if (!tag) return;
+    if (i < 0) { tag.hidden = true; return; }
+    const t = trips[i];
+    tag.textContent = `${t.p.datum.slice(0, 6)} · ${nf(t.km)} km`;
+    tag.style.left = `${pos[i] * 100}%`;
+    tag.style.bottom = `calc(${8 + 40 * (t.km / longest.km)}px + 18px)`;
+    tag.hidden = false;
+  }
   const mark = () => bars.forEach((b, i) => { b.classList.toggle("on", i === hover); b.classList.toggle("cur", play && play.t.no === i); });
 
   // Touch: mit dem Finger über die Zeitleiste fahren wählt die nächste Fahrt; "Mitfahren" startet sie
@@ -406,6 +451,7 @@ export function createMap(data, el) {
     const i = nearestBar(e.clientX);
     if (i === hover) return;
     hover = i;
+    showTag(i);
     caption(`${tripCap(trips[i])} <button type="button" class="pill dark y-go" data-go="${i}">Mitfahren ▸</button>`);
     mark();
     need();
