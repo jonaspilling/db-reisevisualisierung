@@ -39,7 +39,9 @@ export function createMap(data, el) {
     Cy = -cam.dist * sp; Cz = cam.dist * cp;
     camX = cam.tx + Cy * sb; camY = cam.ty + Cy * cb; camZ = cam.tz + Cz;
   }
-  const HY = () => H * 0.46;
+  // Bildmitte: auf dem Handy etwas tiefer (oben steht die Überschrift, unten die Zeitleiste)
+  // in der Stadt auf dem Handy höher (unten liegt die Bahnhofskarte)
+  const HY = () => H * (W < 700 ? (mode === "map" ? 0.5 : 0.34) : 0.46);
   function cs(x, y, z) {
     const dx = x - cam.tx, dy = y - cam.ty;
     const x1 = dx * cb - dy * sb, y1 = dx * sb + dy * cb;
@@ -59,7 +61,8 @@ export function createMap(data, el) {
     for (const t of trips) { x0 = Math.min(x0, t.bbox[0]); y0 = Math.min(y0, t.bbox[1]); x1 = Math.max(x1, t.bbox[2]); y1 = Math.max(y1, t.bbox[3]); }
     allBox = [x0, y0, x1, y1];
   }
-  const overview = () => frameBox(allBox, 0.45, W < 700 ? 0.7 : 0.66, 0.6);
+  // Handy: flacher draufschauen und die Breite fast ganz nutzen
+  const overview = () => (W < 700 ? frameBox(allBox, 0.2, 0.84, 0.5) : frameBox(allBox, 0.45, 0.66, 0.6));
   function stationView(s, orbit = 0) {
     const p = SPOT[s.key];
     const W2 = (x, y) => [s.w[0] + (x / 1000) * s.kx, s.w[1] + y / 1000];
@@ -273,15 +276,44 @@ export function createMap(data, el) {
     if (mode !== "map") return;
     const P = introP();
     const hov = hover >= 0 ? trips[hover] : play ? play.t : null;
+    const small = W < 700;
+    const size = small ? 9.5 : 10.5;
+    ctx.font = `500 ${size}px "IBM Plex Mono", ui-monospace, monospace`;
+    // Beschriftungen nach Wichtigkeit setzen; wenn der Platz belegt ist, nach oben, rechts oder links ausweichen,
+    // sonst weglassen (kein Übereinander)
+    const placed = [], dots = [];
+    const clear = (arr, x0, y0, x1, y1) => arr.every(([a, b, c, d]) => x1 < a || x0 > c || y1 < b || y0 > d);
+    // sehr wichtige Bahnhöfe (ab 10 Besuchen) dürfen über kleine Haltepunkte schreiben, nie über andere Namen
+    let important = false;
+    const free = (x0, y0, x1, y1) => clear(placed, x0, y0, x1, y1) && (important || clear(dots, x0, y0, x1, y1));
+    const list = [];
     for (const s of stations.values()) {
       if (s.introAt > P) continue;
       const c = cs(s.w[0], s.w[1], 0);
       if (c[2] < NEAR) continue;
       const X = sx(c), Y = sy(c), r = stationR(s);
       hits.push({ s, X, Y, r });
-      if (!s.terminal) continue;
-      const a = hov && hov.from !== s && hov.to !== s ? 0.3 : 1;
-      label(ctx, `${s.name.toUpperCase()} · ${s.visits}×`, X, Y + r + 11, { alpha: a });
+      (s.terminal ? placed : dots).push([X - r, Y - r, X + r, Y + r]); // die Punkte selbst freihalten
+      if (s.terminal) list.push({ s, X, Y, r });
+    }
+    list.sort((a, b) => b.s.visits - a.s.visits);
+    for (const { s, X, Y, r } of list) {
+      const text = small ? `${s.name.replace(" Hbf", "").replace(" (Main)", "").toUpperCase()} ${s.visits}×` : `${s.name.toUpperCase()} · ${s.visits}×`;
+      const w = ctx.measureText(text).width, h = size + 2;
+      important = s.visits >= 10;
+      const opts = [[X, Y + r + 4 + h / 2, "center"], [X, Y - r - 4 - h / 2, "center"], [X + r + 5, Y, "left"], [X - r - 5, Y, "right"]];
+      for (const [lx0, ly, al] of opts) {
+        let lx = lx0;
+        let x0 = al === "center" ? lx - w / 2 : al === "left" ? lx : lx - w;
+        // zentrierte Labels am Bildrand ins Bild schieben statt weglassen
+        if (al === "center") { const sh = clamp(x0, 6, W - 6 - w) - x0; x0 += sh; lx += sh; }
+        const box = [x0 - 2, ly - h / 2, x0 + w + 2, ly + h / 2];
+        if (box[0] < 4 || box[2] > W - 4 || !free(...box)) continue;
+        placed.push(box);
+        const a = hov && hov.from !== s && hov.to !== s ? 0.3 : 1;
+        label(ctx, text, lx, ly, { alpha: a, size, align: al });
+        break;
+      }
     }
   }
 
@@ -356,11 +388,37 @@ export function createMap(data, el) {
     btn.addEventListener("focus", over);
     btn.addEventListener("pointerleave", out);
     btn.addEventListener("blur", out);
-    btn.addEventListener("click", () => playTrip(t));
+    btn.addEventListener("click", () => { if (!touchTrack) playTrip(t); });
     el.track.appendChild(btn);
     return btn;
   });
   const mark = () => bars.forEach((b, i) => { b.classList.toggle("on", i === hover); b.classList.toggle("cur", play && play.t.no === i); });
+
+  // Touch: mit dem Finger über die Zeitleiste fahren wählt die nächste Fahrt; "Mitfahren" startet sie
+  let touchTrack = false;
+  const nearestBar = (clientX) => {
+    const r = el.track.getBoundingClientRect(), f = (clientX - r.left) / r.width;
+    let bi = 0, bd = Infinity;
+    pos.forEach((p, i) => { const d = Math.abs(p - f); if (d < bd) { bd = d; bi = i; } });
+    return bi;
+  };
+  function scrub(e) {
+    const i = nearestBar(e.clientX);
+    if (i === hover) return;
+    hover = i;
+    caption(`${tripCap(trips[i])} <button type="button" class="pill dark y-go" data-go="${i}">Mitfahren ▸</button>`);
+    mark();
+    need();
+    navigator.vibrate?.(4);
+  }
+  el.track.addEventListener("pointerdown", (e) => {
+    touchTrack = e.pointerType !== "mouse";
+    if (!touchTrack) return;
+    el.track.setPointerCapture(e.pointerId);
+    scrub(e);
+  });
+  el.track.addEventListener("pointermove", (e) => { if (touchTrack && el.track.hasPointerCapture(e.pointerId)) scrub(e); });
+  el.caption.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) playTrip(trips[Number(b.dataset.go)]); });
 
   // ---------------- ICE-Fahrt ----------------
   // Punkt und Richtung auf der Fahrtlinie (s in Welt-km ab Start)
@@ -448,14 +506,20 @@ export function createMap(data, el) {
     showCard(t.to);
     need();
   }
+  // Karte einblenden; auf dem Handy als Bottom-Sheet, eingeklappt (Griff oben klappt auf und zu)
+  function cardOn(min) {
+    el.card.classList.toggle("min", min);
+    el.card.querySelector(".c-handle").addEventListener("click", () => el.card.classList.toggle("min"));
+    el.card.classList.add("on");
+  }
   function showRideCard(t) {
-    el.card.innerHTML = `
+    el.card.innerHTML = `<button type="button" class="c-handle" aria-label="Karte ein- oder ausklappen"></button>
       <p class="c-kick">Unterwegs · ${t.p.datum} · ${t.p.zuege}</p>
       <h2 class="c-name">${nice(t.p.start)}<br><span class="g">→ ${nice(t.p.ziel)}</span></h2>
       <div class="c-nums"><div><b id="r-time">${t.p.abfahrt}</b><span>Uhrzeit</span></div><div><b id="r-km">0</b><span>von ${nf(t.km)} km</span></div><div><b>${t.p.ankunft}</b><span>Ankunft</span></div></div>
       <div class="c-row"><button type="button" class="pill" id="c-stop">Überspringen</button><span class="c-hint">${hm(t.minutes)}</span></div>`;
     el.card.querySelector("#c-stop").addEventListener("click", () => skipRide(t));
-    el.card.classList.add("on");
+    cardOn(false);
   }
   let lastLive = "";
   function liveCard(t, k) {
@@ -573,7 +637,7 @@ export function createMap(data, el) {
   function showCard(s) {
     const mine = trips.filter((t) => t.p.halte.includes(s.key));
     const starts = trips.filter((t) => t.from === s).length, ends = trips.filter((t) => t.to === s).length;
-    el.card.innerHTML = `
+    el.card.innerHTML = `<button type="button" class="c-handle" aria-label="Karte ein- oder ausklappen"></button>
       <p class="c-kick">Bahnhof · ${SPOT[s.key].city}</p>
       <h2 class="c-name">${s.name}</h2>
       <div class="c-nums">
@@ -585,7 +649,7 @@ export function createMap(data, el) {
       <div class="c-row"><button type="button" class="pill dark" id="c-back">← Zur Karte</button><span class="c-hint">Ziehen dreht die Stadt</span></div>`;
     el.card.querySelector("#c-back").addEventListener("click", () => leaveStation());
     el.card.querySelectorAll("[data-trip]").forEach((b) => b.addEventListener("click", () => playTrip(trips[Number(b.dataset.trip)])));
-    el.card.classList.add("on");
+    cardOn(W < 700);
   }
 
   const pick = (X, Y) => {
