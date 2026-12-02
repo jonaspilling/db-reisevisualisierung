@@ -15,6 +15,10 @@ const map = createMap(data, {
   card: document.getElementById("card"),
   tip: document.getElementById("tip"),
   fact: document.getElementById("fact"),
+  overlay: document.getElementById("map-top"),
+  head: document.getElementById("sthead"),
+  wipe: document.getElementById("wipe"),
+  headKm: document.getElementById("hkm"),
 });
 const stats = createStats(data, viewStats, {
   onStation: (key) => { go("karte"); if (key) setTimeout(() => map.enterStation(key), 350); },
@@ -31,5 +35,8 @@ function go(tab, push = true) {
   if (push) history.replaceState(null, "", isMap ? "#karte" : "#zahlen");
 }
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => go(b.dataset.tab)));
+// Logo: immer zurück zur Kartenübersicht
+document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); go("karte"); map.home(); });
 go(location.hash === "#zahlen" ? "zahlen" : "karte", false);
+addEventListener("hashchange", () => go(location.hash === "#zahlen" ? "zahlen" : "karte", false));
 document.body.classList.add("ready");

@@ -67,6 +67,12 @@ export async function loadData() {
     t.to = stations.get(t.p.ziel);
     t.from.terminal = t.to.terminal = true;
   });
+  // Lille Europe liegt laut OSM rund 400 m nordöstlich des Stationspunkts in den Daten (der liegt bei Lille
+  // Flandres). Für die Darstellung den Punkt verschieben; w0 bleibt der Bezug der Stadtdaten.
+  if (lille) {
+    lille.w0 = lille.w;
+    lille.w = [lille.w[0] + (100 / 1000) * lille.kx, lille.w[1] + 0.35];
+  }
   let acc = 0;
   for (const t of trips) { t.kmBefore = acc; acc += t.km; }
   const totalKm = acc;
