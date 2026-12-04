@@ -897,14 +897,29 @@ export function createMap(data, el) {
     showStation(s);
     need();
   }
+  // Überspringen: statt quer durchs Land zu fliegen blendet der Bildschirm kurz auf Schwarz ("Angekommen: Ziel"),
+  // die Kamera steht danach direkt am Zielbahnhof, und die Blende öffnet sich dort
   async function skipRide(t) {
     abort();
+    const my = epoch;
+    mode = "go";
+    if (!wipeEl) { ride = null; mark(); Object.assign(cam, stationView(t.to)); arriveAt(t.to); return; }
+    wipeEl.className = "wipe";
+    wipeEl.innerHTML = `<div class="grow"></div><div class="g-title"><span class="mono">Angekommen · ${t.p.ankunft} Uhr</span><b>${nice(t.p.ziel)}</b></div>`;
+    const g = wipeEl.querySelector(".grow"), tt = wipeEl.querySelector(".g-title");
+    Object.assign(g.style, { left: 0, top: 0, width: innerWidth + "px", height: innerHeight + "px", borderRadius: 0 });
+    if (g.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: "ease-out", fill: "forwards" });
+      tt.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: 280, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "forwards" });
+    } else tt.style.opacity = 1;
+    await new Promise((r) => setTimeout(r, 1150));
+    if (my !== epoch) return;
     ride = null; mark();
-    el.root.classList.remove("riding");
-    mode = "ride";
-    const c1 = { ...cam };
-    if (!(await run([{ dur: 1400, dyn: (k) => tween(c1, stationView(t.to), k) }]))) return;
+    Object.assign(cam, stationView(t.to));
     arriveAt(t.to);
+    ox = OX(); hy = HY();
+    need();
+    uncover();
   }
 
   // Übergang: die gewählte Zeile (oder Strecke) dehnt sich zur schwarzen Fläche, danach öffnet sich ein Kreis
