@@ -100,7 +100,7 @@ export function createMap(data, el) {
   let introT0 = 0, borderT0 = 0;
   const BORDER_MS = 3200; // so lange zeichnen sich die Umrisse, danach beginnen die Fahrten
   const borderP = () => (borderT0 ? clamp((performance.now() - borderT0) / BORDER_MS, 0, 1) : 1);
-  const INTRO = 6000;
+  const INTRO = 3600; // Dauer, in der sich die Fahrten ziehen
   let drag = null, lastInput = 0;
   const introP = () => (introT0 ? clamp((performance.now() - introT0) / INTRO, 0, 1) : 1);
   for (const s of stations.values()) { s.introAt = 1; s.thru = new Set(); }
@@ -1263,7 +1263,7 @@ export function createMap(data, el) {
   caption();
   resize();
   borderT0 = performance.now() + 150;
-  introT0 = borderT0 + BORDER_MS + 250;
+  introT0 = borderT0 + 1500; // Fahrten starten, noch während sich die Umrisse zeichnen
   need();
 
   return {
