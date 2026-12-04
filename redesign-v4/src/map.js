@@ -5,6 +5,7 @@ import { Halftone } from "./halftone.js";
 import { loadCity, stationCluster } from "./city.js";
 import { nice, nf, hm, proj } from "./data.js";
 import { buildICE, CAR, GAP } from "./train.js";
+import { storyFor } from "./stories.js";
 
 // Lo-Fi für Handys und schwache Geräte: gröberes Raster, kein Glitzern, weniger Gebäude
 export const LOW = matchMedia("(pointer: coarse)").matches || innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 4;
@@ -874,7 +875,7 @@ export function createMap(data, el) {
   function showDepart(t) {
     departing = true;
     const [town] = SPOT[t.from.key].city.split(" · ");
-    el.head.innerHTML = `<p class="mono sh-kick">Abfahrt · ${t.p.datum.slice(0, 6)} · ${t.p.abfahrt} Uhr</p><h1 class="sh-name">${t.from.name}</h1><p class="sh-land">${town} <span class="g">→ ${t.to.name}</span></p><p class="mono sh-sub">${t.p.zuege.split(",")[0]} · ${nf(t.km)} km · ${hm(t.minutes)}</p>`;
+    el.head.innerHTML = `<p class="mono sh-kick">Abfahrt · ${t.p.datum.slice(0, 6)} · ${t.p.abfahrt} Uhr</p><h1 class="sh-name">${t.from.name}</h1><p class="sh-land">${town} <span class="g">→ ${t.to.name}</span></p>${(() => { const s = storyFor(t); return s ? `<p class="sh-story"><b>${s.tag}</b> ${s.line}</p>` : ""; })()}<p class="mono sh-sub">${t.p.zuege.split(",")[0]} · ${nf(t.km)} km · ${hm(t.minutes)}</p>`;
     el.head.classList.add("on");
     el.root.classList.add("depart");
     maskUntil = performance.now() + 1600; // Pixel hinter der Schrift aussparen, solange sie einblendet
@@ -986,6 +987,7 @@ export function createMap(data, el) {
     el.card.innerHTML = `<button type="button" class="c-handle" aria-label="Karte ein- oder ausklappen"></button>
       <div class="c-top"><span class="c-kick">Unterwegs · ${t.p.datum} · ${t.p.zuege}</span><button type="button" class="pill" id="c-stop">Überspringen ▸</button></div>
       <h2 class="c-name">${nice(t.p.start)}<br><span class="g">→ ${nice(t.p.ziel)}</span></h2>
+      ${(() => { const s = storyFor(t); return s ? `<p class="c-story"><b>${s.tag}</b> ${s.line}</p>` : ""; })()}
       <div class="c-nums"><div><b id="r-time">${t.p.abfahrt}</b><span>Uhrzeit</span></div><div><b id="r-km">0</b><span>von ${nf(t.km)} km</span></div><div><b>${t.p.ankunft}</b><span>Ankunft</span></div></div>`;
     el.card.querySelector("#c-stop").addEventListener("click", () => skipRide(t));
     cardOn(false);
@@ -1268,6 +1270,7 @@ export function createMap(data, el) {
       const km = list.reduce((a, x) => a + x.km, 0);
       return `
         <p class="f-kick">${nos.length} Fahrten auf diesem Abschnitt</p>
+        ${(() => { const tg = [...new Set(list.map((x) => storyFor(x)).filter(Boolean).map((s) => s.tag))]; return tg.length ? `<p class="f-story">${tg.join(" · ")}</p>` : ""; })()}
         <p class="f-route">${list.map((x) => `${short(x.p.start)} → ${short(x.p.ziel)}`).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join("<br>")}</p>
         <div class="f-grid"><div><b>${nos.length}×</b><span>hier gefahren</span></div><div><b>${nf(km)} km</b><span>zusammen</span></div></div>
         <p class="f-fun">${list.map((x) => x.p.datum.slice(0, 6)).join(" · ")}</p>
@@ -1279,6 +1282,7 @@ export function createMap(data, el) {
     return `
       <p class="f-kick">${DAYS[new Date(t.t0).getDay()]}, ${t.p.datum} · ${t.p.abfahrt}–${t.p.ankunft}</p>
       <p class="f-route">${nice(t.p.start)} → ${nice(t.p.ziel)}</p>
+      ${(() => { const s = storyFor(t); return s ? `<p class="f-story"><b>${s.tag}</b> ${s.line}</p>` : ""; })()}
       <div class="f-grid">
         <div><b>${nf(t.km)} km</b><span>Strecke</span></div><div><b>${hm(t.minutes)}</b><span>Fahrzeit</span></div>
         <div><b>${nf(speed(t))} km/h</b><span>im Schnitt</span></div><div><b>${nf((t.km / totalKm) * 100, 1)} %</b><span>meines Jahres</span></div>

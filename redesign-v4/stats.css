@@ -220,3 +220,27 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
 .gl-card ul { margin: 0; padding: 0.7rem 0 0; list-style: none; border-top: 1px solid rgba(255, 255, 255, 0.18); display: grid; gap: 0.25rem; font-size: 0.66rem; text-transform: uppercase; color: #bdbdbd; }
 .gl-card .gl-src { margin: 0.8rem 0 0; font-size: 0.56rem; text-transform: uppercase; color: #8a8a8a; }
 @media (max-width: 800px) { .gl-card { bottom: 1rem; padding: 0.8rem 0.9rem; } .gl-card ul li:nth-child(n + 4) { display: none; } }
+
+/* Zeitraffer: Anlass der Fahrt */
+.sy-story { margin: 1rem 0 0; min-height: 1.6em; font-size: clamp(1rem, 1.5vw, 1.25rem); font-weight: 500; letter-spacing: -0.02em; line-height: 1.3; }
+.sy-story b { display: inline-block; margin-right: 0.5rem; padding: 0.08rem 0.5rem; background: var(--paper); color: var(--ink); font-size: 0.6rem; font-weight: 500; text-transform: uppercase; vertical-align: 0.15em; }
+
+/* Kapitel 2: Warum ich unterwegs war */
+.why { display: grid; gap: clamp(3rem, 8vw, 7rem); margin-top: clamp(2.4rem, 5vw, 4.5rem); }
+.why-it { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(1.5rem, 4vw, 4rem); align-items: center; opacity: 0; transform: translateY(24px); transition: opacity 700ms, transform 800ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.why-it.in { opacity: 1; transform: none; }
+.why-it:nth-child(even) .why-t { order: 2; }
+.why-h { margin: 0.2rem 0 0; font-size: clamp(2.6rem, 6vw, 6rem); font-weight: 500; line-height: 0.95; letter-spacing: -0.06em; }
+.why-p { margin: 1.2rem 0 0; max-width: 28rem; font-size: clamp(1.05rem, 1.6vw, 1.35rem); line-height: 1.35; letter-spacing: -0.02em; }
+.why-n { display: flex; gap: clamp(1rem, 2.4vw, 2.2rem); margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--ink); max-width: 28rem; }
+.why-n b { display: block; font-size: clamp(1.5rem, 2.6vw, 2.4rem); font-weight: 500; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.why-n span { font-size: 0.6rem; text-transform: uppercase; color: var(--ink-2); }
+.why-v { min-width: 0; }
+.why-v .chart-svg { background: var(--soft); }
+.wr .bd { fill: none; stroke: rgba(17,17,17,0.2); stroke-width: 0.9; }
+.wr .rt { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.why-it.in .wr .rt { stroke-dashoffset: 0; transition: stroke-dashoffset 1700ms cubic-bezier(0.4, 0, 0.2, 1) calc(500ms + var(--d)); }
+.wr .dt { fill: var(--paper); stroke: var(--ink); stroke-width: 3; }
+.wr .nm { font: 500 15px var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--soft); stroke-width: 4px; stroke-linejoin: round; }
+@media (max-width: 800px) { .why-it { grid-template-columns: 1fr; } .why-it:nth-child(even) .why-t { order: 0; } }
+@media (prefers-reduced-motion: reduce) { .why-it { opacity: 1 !important; transform: none !important; transition: none !important; } .wr .rt { stroke-dashoffset: 0 !important; } }

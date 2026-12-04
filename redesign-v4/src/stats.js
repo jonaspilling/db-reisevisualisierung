@@ -5,6 +5,7 @@
 // 4. Umgerechnet: Zeit im Zug in Folgen, Filmen, Nächten; Kilometer als gerade Linie ab Frankfurt (füllt sich beim Scrollen)
 // 5. CO₂: dieselben Strecken mit Auto oder Flugzeug (Durchschnittswerte Umweltbundesamt)
 import { nice, nf, hm, COS0, proj } from "./data.js";
+import { storyFor, TAG_ORDER } from "./stories.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -79,17 +80,18 @@ export function createStats(data, root, { onStation, onTrip }) {
     <p class="k mono">Langstrecken-Zugfahrten 2026</p>
     <h1 class="st-mega"><b data-count="${totalKm}">0</b><small>km</small></h1>
     <p class="st-h">${N} Fahrten, ${stations.size} Bahnhöfe,<br><span class="g">${nf(H)} Stunden im Zug.</span></p>
-    <p class="st-lead">Das sind alle meine Fernzugfahrten im Jahr 2026, aus meiner DB-Reisehistorie. Wohin es ging, wie oft, wie schnell und was das fürs Klima heißt: Scrolle runter.</p>
+    <p class="st-lead">Alle meine Fernzugfahrten im Jahr 2026, aus meiner DB-Reisehistorie: zum Karneval nach Köln, zum 1. Mai nach Berlin, zwischen Uni und Zuhause und zu meiner Freundin nach Lille. Scrolle runter, hier ist die Geschichte dazu.</p>
     <p class="st-hint mono">Scrollen: das Jahr abspielen <i>↓</i></p>
   </section>
 
   <section class="st-sec st-year dark" id="st-year" data-dark>
     <div class="sy-stage">
       <div class="sy-text">
-        <p class="k mono">Das Jahr im Zeitraffer</p>
+        <p class="k mono">Kapitel 1 · Das Jahr im Zeitraffer</p>
         <p class="sy-date" id="sy-date">${dateLong(trips[0])}</p>
         <p class="sy-route" id="sy-route">&nbsp;</p>
         <p class="sy-sub mono" id="sy-sub">&nbsp;</p>
+        <p class="sy-story" id="sy-story"></p>
         <p class="sy-clock mono" id="sy-clock">--:--</p>
         <div class="sy-nums">
           <div><b id="sy-km">0</b><span class="mono">km</span></div>
@@ -105,10 +107,18 @@ export function createStats(data, root, { onStation, onTrip }) {
     </div>
   </section>
 
+  <section class="st-sec st-why">
+    <div class="st-wrap">
+      <p class="k mono">Kapitel 2 · Warum ich unterwegs war</p>
+      <h2 class="st-h">Vier Anlässe,<br><span class="g">ein Jahr auf Schienen.</span></h2>
+      <div class="why" id="why"></div>
+    </div>
+  </section>
+
   <section class="st-sec st-board dark" id="st-story" data-dark>
     <div class="bd-stage">
       <div class="st-wrap">
-        <p class="k mono">Alles zusammengezählt</p>
+        <p class="k mono">Kapitel 3 · Alles zusammengezählt</p>
         <div class="bd-list" id="bd-list">${boardHtml}</div>
       </div>
     </div>
@@ -116,7 +126,7 @@ export function createStats(data, root, { onStation, onTrip }) {
 
   <section class="st-sec st-sum">
     <div class="st-wrap">
-      <p class="k mono">In Grafiken</p>
+      <p class="k mono">Kapitel 3 · Und in Grafiken</p>
       <div class="charts">
         <figure class="chart wide"><figcaption><b>Kilometer übers Jahr</b><span class="mono" id="cap-cum">jede Stufe ist eine Fahrt</span></figcaption><div id="c-cum"></div></figure>
         <figure class="chart"><figcaption><b>Mein Tag auf der Uhr</b><span class="mono" id="cap-day">jeder Bogen ist eine Fahrt, von Abfahrt bis Ankunft</span></figcaption><div id="c-day"></div></figure>
@@ -129,7 +139,7 @@ export function createStats(data, root, { onStation, onTrip }) {
   <section class="st-sec st-conv" id="st-conv">
     <div class="sc-stage">
       <div class="st-wrap">
-        <p class="k mono">Umgerechnet</p>
+        <p class="k mono">Kapitel 4 · Umgerechnet</p>
         <div class="sc-cols">
           <div>
             <h2 class="st-h2"><b id="cv-h">0</b> Stunden<br><span class="g">im Zug sind …</span></h2>
@@ -145,7 +155,7 @@ export function createStats(data, root, { onStation, onTrip }) {
       <canvas id="cv-map" aria-label="Globus: meine Kilometer als gerade Linie von Frankfurt in Richtung New York"></canvas>
       <aside class="gl-card" id="gl-card" aria-live="polite"></aside>
       <div class="gl-text">
-        <p class="k mono">Gerade Linie</p>
+        <p class="k mono">Kapitel 5 · Gerade Linie</p>
         <h2 class="st-h2"><b id="cv-km">0</b> km<br><span class="g">von Frankfurt Richtung New York.</span></h2>
         <p class="mono sc-note" id="gl-note">Das sind ${nf((totalKm / 40075) * 100)} % des Erdumfangs und ${nf((totalKm / 384400) * 100, 1)} % des Wegs zum Mond.</p>
       </div>
@@ -154,7 +164,7 @@ export function createStats(data, root, { onStation, onTrip }) {
 
   <section class="st-sec st-co2 dark" data-dark>
     <div class="st-wrap">
-      <p class="k mono">CO₂</p>
+      <p class="k mono">Kapitel 6 · Und das Klima?</p>
       <h2 class="st-h2">Dieselben ${nf(totalKm)} km<br><span class="g">mit drei Verkehrsmitteln.</span></h2>
       <div class="co-rows" id="co-rows"></div>
       <p class="co-sum" id="co-sum"></p>
@@ -211,6 +221,7 @@ export function createStats(data, root, { onStation, onTrip }) {
     borders = arr.map((a) => { const out = []; for (let i = 0; i < a.length; i += 2) out.push(proj([a[i], a[i + 1]])); return out; });
     sizeYear();
     stMapRender();
+    renderWhy();
   }).catch(() => {});
 
   let cw = 0, ch = 0, dpr = 1, sc = 1, ox = 0, oy = 0, bg = null, lastU = -1;
@@ -308,7 +319,7 @@ export function createStats(data, root, { onStation, onTrip }) {
     const p = P0 + (u / N) * (P1 - P0);
     root.scrollTo({ top: year.offsetTop + p * (year.offsetHeight - root.clientHeight), behavior: reduced() ? "auto" : "smooth" });
   }
-  const el = { date: $("#sy-date"), route: $("#sy-route"), sub: $("#sy-sub"), clock: $("#sy-clock"), km: $("#sy-km"), h: $("#sy-h"), st: $("#sy-st") };
+  const el = { date: $("#sy-date"), route: $("#sy-route"), sub: $("#sy-sub"), story: $("#sy-story"), clock: $("#sy-clock"), km: $("#sy-km"), h: $("#sy-h"), st: $("#sy-st") };
   let shownCur = -2;
   function updateYear(force) {
     const r = year.getBoundingClientRect();
@@ -333,6 +344,8 @@ export function createStats(data, root, { onStation, onTrip }) {
         el.route.innerHTML = `${short(t.p.start)} <span class="g">→ ${short(t.p.ziel)}</span>`;
         el.sub.textContent = `Fahrt ${cur + 1} von ${N} · ${t.p.zuege} · ${nf(t.km)} km`;
       }
+      const st = done ? null : storyFor(trips[cur]);
+      el.story.innerHTML = st ? `<b class="mono">${st.tag}</b> ${st.line}` : "";
       marks.forEach((m, i) => { m.classList.toggle("done", i < cur || done); m.classList.toggle("cur", i === cur && !done); });
     }
     if (done) el.clock.textContent = "Angekommen";
@@ -345,6 +358,68 @@ export function createStats(data, root, { onStation, onTrip }) {
     fill.style.transform = `scaleX(${u <= 0 ? 0 : pos})`;
   }
   function update(force) { updateYear(force); updateStory(force); updateConv(force); updateGlobe(force); }
+
+const whyEl = $("#why");
+  // =====================================================================================
+  // 2b. Warum ich unterwegs war: ein Kapitel pro Anlass (die Texte kommen aus stories.js und den Fahrtdaten)
+  // =====================================================================================
+  const fmtRange = (a, b) => {
+    const da = dateOf(a), db = dateOf(b);
+    return da.getMonth() === db.getMonth() ? `${da.getDate()}.–${db.getDate()}. ${MONTHS_LONG[da.getMonth()]}` : `${dateLong(a)} bis ${dateLong(b)}`;
+  };
+  const dow = (t) => DAYS[dateOf(t).getDay()];
+  const d6 = (t) => t.p.datum.slice(0, 6);
+  const WHY = {
+    Karneval: { title: "Köln", text: (L) => `Zum Karneval nach Köln: am ${dow(L[0])} hin, am ${dow(L[L.length - 1])} um ${L[L.length - 1].p.abfahrt} Uhr schon wieder zurück${L[L.length - 1] === earliest ? ", die früheste Abfahrt meines Jahres" : ""}.` },
+    "1. Mai": { title: "Berlin", text: (L) => `Zum 1. Mai nach Berlin: hin am ${d6(L[0])}, zurück am ${d6(L[L.length - 1])} Zweimal ${nf(L[0].km)} km für ein langes Wochenende.` },
+    Pendeln: { title: "München ⇄ Frankfurt", text: (L) => `Zwischen Uni und Zuhause: ${L.length}× dieselbe Strecke, jedes Mal rund ${hm(L.reduce((a, t) => a + t.minutes, 0) / L.length)}. Das sind ${nf((L.reduce((a, t) => a + t.km, 0) / totalKm) * 100)} % aller meiner Kilometer.` },
+    Lille: { title: "Lille", text: (L) => `Zu meiner Freundin ins Auslandssemester nach Lille: hin am ${d6(L[0])}, zurück am ${d6(L[L.length - 1])} Mit ${nf(L[0].km)} km und ${hm(L[0].minutes)} meine längste Fahrt, und das gleich zweimal.` },
+  };
+  const whyGroups = TAG_ORDER.map((tag) => ({ tag, list: trips.filter((t) => storyFor(t)?.tag === tag).sort((a, b) => a.t0 - b.t0) })).filter((g) => g.list.length);
+  function whyRoute(box, list) {
+    const pts = list.flatMap((t) => t.pts);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    const W2 = 640, H2 = 480, w = Math.max(x1 - x0, 90) * 1.3, h = Math.max(y1 - y0, 90) * 1.3, sc = Math.min(W2 / w, H2 / h), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const X = (p) => (W2 / 2 + (p[0] - cx) * sc).toFixed(1), Y = (p) => (H2 / 2 - (p[1] - cy) * sc).toFixed(1);
+    const s = svg(W2, H2, "wr");
+    s.style.overflow = "hidden";
+    let d = "";
+    for (const g of borders) g.forEach((p, i) => (d += `${i ? "L" : "M"}${X(p)},${Y(p)}`));
+    if (d) node(s, "path", { d, class: "bd" });
+    list.forEach((t, i) => {
+      let dd = "";
+      t.pts.forEach((p, j) => { if (j % 2 === 0 || j === t.pts.length - 1) dd += `${dd ? "L" : "M"}${X(p)},${Y(p)}`; });
+      node(s, "path", { d: dd, class: "rt", pathLength: 1, style: `--d:${i * 160}ms` });
+    });
+    for (const st of new Set(list.flatMap((t) => [t.from, t.to]))) {
+      node(s, "circle", { cx: X(st.w), cy: Y(st.w), r: 6, class: "dt" });
+      const right = Number(X(st.w)) < W2 * 0.7;
+      node(s, "text", { x: Number(X(st.w)) + (right ? 12 : -12), y: Number(Y(st.w)) + 4, class: "nm", "text-anchor": right ? "start" : "end" }, short(st.key));
+    }
+    box.innerHTML = "";
+    box.appendChild(s);
+  }
+  function renderWhy() {
+    if (!whyEl.children.length) {
+      whyGroups.forEach((g, i) => {
+        const L = g.list, km = L.reduce((a, t) => a + t.km, 0), min = L.reduce((a, t) => a + t.minutes, 0), cfg = WHY[g.tag];
+        const art = document.createElement("article");
+        art.className = "why-it";
+        art.innerHTML = `<div class="why-t">
+            <p class="k mono"><span>(0${i + 1})</span>${g.tag} · ${fmtRange(L[0], L[L.length - 1])}</p>
+            <h3 class="why-h">${cfg.title}</h3>
+            <p class="why-p">${cfg.text(L)}</p>
+            <div class="why-n"><div><b>${L.length}</b><span class="mono">Fahrten</span></div><div><b>${nf(km)}</b><span class="mono">km</span></div><div><b>${nf(min / 60)}</b><span class="mono">Stunden</span></div></div>
+            <button type="button" class="pill dark go">Mitfahren ▸</button>
+          </div><div class="why-v"></div>`;
+        art.querySelector("button").addEventListener("click", () => onTrip(L[0].no));
+        whyEl.appendChild(art);
+        io.observe(art);
+      });
+    }
+    whyEl.querySelectorAll(".why-it").forEach((art, i) => whyRoute(art.querySelector(".why-v"), whyGroups[i].list));
+  }
 
   // =====================================================================================
   // 3. Alles zusammengezählt: Grafiken
@@ -722,6 +797,8 @@ export function createStats(data, root, { onStation, onTrip }) {
     io.unobserve(e.target);
   }), { root, threshold: 0.25 });
   root.querySelectorAll(".st-hero, .chart, .co-rows, .st-end").forEach((x) => io.observe(x));
+
+  renderWhy();
 
   // Kopfzeile hell/dunkel je nach Abschnitt darunter
   const darkSecs = [...root.querySelectorAll("[data-dark]")];
