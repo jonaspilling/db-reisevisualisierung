@@ -135,12 +135,18 @@ export function createStats(data, root, { onStation, onTrip }) {
             <h2 class="st-h2"><b id="cv-h">0</b> Stunden<br><span class="g">im Zug sind …</span></h2>
             <div class="units" id="cv-units"></div>
           </div>
-          <div>
-            <h2 class="st-h2"><b id="cv-km">0</b> km<br><span class="g">in gerader Linie ab Frankfurt:</span></h2>
-            <div class="cvmap"><canvas id="cv-map" aria-label="Karte: mein Kilometerstand als gerade Linie ab Frankfurt, mit Städten in echter Entfernung und Richtung"></canvas></div>
-            <p class="mono sc-note">Das sind ${nf((totalKm / 40075) * 100)} % des Erdumfangs und ${nf((totalKm / 384400) * 100, 1)} % des Wegs zum Mond.</p>
-          </div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="st-sec st-globe dark" id="st-globe" data-dark>
+    <div class="gl-stage">
+      <canvas id="cv-map" aria-label="Globus: meine Kilometer als gerade Linie von Frankfurt in Richtung New York"></canvas>
+      <div class="gl-text">
+        <p class="k mono">Gerade Linie</p>
+        <h2 class="st-h2"><b id="cv-km">0</b> km<br><span class="g">von Frankfurt Richtung New York.</span></h2>
+        <p class="mono sc-note" id="gl-note">Das sind ${nf((totalKm / 40075) * 100)} % des Erdumfangs und ${nf((totalKm / 384400) * 100, 1)} % des Wegs zum Mond.</p>
       </div>
     </div>
   </section>
@@ -337,7 +343,7 @@ export function createStats(data, root, { onStation, onTrip }) {
     const pos = done ? doy(trips[N - 1]) / 365 : (doy(t) + (k > 0 ? 0.5 : 0)) / 365;
     fill.style.transform = `scaleX(${u <= 0 ? 0 : pos})`;
   }
-  function update(force) { updateYear(force); updateStory(force); updateConv(force); }
+  function update(force) { updateYear(force); updateStory(force); updateConv(force); updateGlobe(force); }
 
   // =====================================================================================
   // 3. Alles zusammengezählt: Grafiken
@@ -422,40 +428,28 @@ export function createStats(data, root, { onStation, onTrip }) {
     $("#race-go").addEventListener("click", raceStart);
     $("#cap-sc").textContent = `Ø km/h je Fahrt, Halte eingerechnet · am schnellsten: ${short(fastest.p.start)} → ${short(fastest.p.ziel)}, ${nf(vMax)} km/h`;
   }
-  // (d) Bahnhöfe: um jeden Bahnhof legt sich pro Besuch ein Ring (Jahresringe), im Hintergrund das Netz meiner Strecken
+  // (d) Bahnhofs-Skyline: ein Haus pro Bahnhof, ein Quadrat pro Besuch (links die meistbesuchten)
   let stMapRender = () => {};
   {
-    const box = $("#c-stmap"), Wd = 780, mg = 56, bw = bx1 - bx0, bh = by1 - by0, sc2 = (Wd - 2 * mg) / bw, Hh = bh * sc2 + 2 * mg;
-    const X = (p) => mg + (p[0] - bx0) * sc2, Y = (p) => mg + (by1 - p[1]) * sc2;
-    stMapRender = () => {
-      box.innerHTML = "";
-      const s = svg(Wd, Hh, "stmap");
-      let d = "";
-      for (const g of borders) g.forEach((p, i) => (d += `${i ? "L" : "M"}${X(p).toFixed(1)},${Y(p).toFixed(1)}`));
-      if (d) node(s, "path", { d, class: "bd" });
-      let net = "";
-      for (const t of trips) for (let i = 0; i < t.pts.length; i += 3) net += `${i ? "L" : "M"}${X(t.pts[i]).toFixed(1)},${Y(t.pts[i]).toFixed(1)}`;
-      node(s, "path", { d: net, class: "net" });
-      const list = [...stations.values()].sort((a, b) => b.visits - a.visits);
-      list.slice().reverse().forEach((st, si) => {
-        const x = X(st.w), y = Y(st.w), R = 4 + st.visits * 3;
-        const g = node(s, "g", { class: "bub" + (st.terminal ? " big" : "") });
-        for (let i = 0; i < st.visits; i++) node(g, "circle", { cx: x, cy: y, r: 4 + (i + 1) * 3, class: "rg", style: `--d:${si * 30 + i * 55}ms` });
-        node(g, "circle", { cx: x, cy: y, r: 3.2, class: "b-c" });
-        node(g, "circle", { cx: x, cy: y, r: Math.max(R + 6, 16), class: "hit" });
-        if (st.terminal || st.visits >= 6) {
-          const left = x > Wd * 0.78 || /Augsburg|Stuttgart/.test(st.key);
-          node(g, "text", { x: x + (left ? -R - 6 : R + 6), y: y + 4, class: "b-l", "text-anchor": left ? "end" : "start" }, `${short(st.key)} ${st.visits}×`);
-        }
-        g.addEventListener("pointermove", (e) => showTip(e, `<b>${st.name}</b><span>${st.visits} ${st.visits === 1 ? "Besuch" : "Besuche"}${st.terminal ? ` · ${KLICK}: auf der Karte öffnen` : ""}</span>`));
-        g.addEventListener("pointerleave", hideTip);
-        if (st.terminal) g.addEventListener("click", () => { hideTip(); onStation(st.key); });
-      });
-      box.appendChild(s);
-    };
-    stMapRender();
-    const topS = [...stations.values()].sort((a, b) => b.visits - a.visits).slice(0, 3);
-    $("#cap-st").textContent = `Jeder Ring ist ein Besuch · ${topS.map((x) => `${short(x.key)} ${x.visits}×`).join(", ")}`;
+    const box = $("#c-stmap"), list = [...stations.values()].sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name));
+    const Wd = 1000, mx = 16, n = list.length, colW = (Wd - 2 * mx) / n, cell = Math.min(colW - 4, 20), gap = 2, maxV = list[0].visits;
+    const top = 26, base = top + maxV * (cell + gap), Hh = base + 120;
+    const s = svg(Wd, Hh, "sky");
+    node(s, "line", { x1: 0, x2: Wd, y1: base + 1, y2: base + 1, class: "ground" });
+    list.forEach((st, c) => {
+      const x = mx + c * colW + (colW - cell) / 2, g = node(s, "g", { class: "bld" + (st.terminal ? " big" : "") });
+      for (let i = 0; i < st.visits; i++) node(g, "rect", { x, y: base - (i + 1) * (cell + gap), width: cell, height: cell, class: "wd", style: `--d:${c * 22 + i * 40}ms` });
+      node(g, "text", { x: x + cell / 2, y: base - st.visits * (cell + gap) - 6, class: "nn", "text-anchor": "middle" }, `${st.visits}`);
+      const lx = x + cell / 2 + 3, ly = base + 12;
+      node(g, "text", { x: lx, y: ly, class: "ln", "text-anchor": "end", transform: `rotate(-55 ${lx} ${ly})` }, short(st.key));
+      node(g, "rect", { x: mx + c * colW, y: top - 20, width: colW, height: base - top + 130, class: "hit" });
+      g.addEventListener("pointermove", (e) => showTip(e, `<b>${st.name}</b><span>${st.visits} ${st.visits === 1 ? "Besuch" : "Besuche"}${st.terminal ? ` · ${KLICK}: auf der Karte öffnen` : ""}</span>`));
+      g.addEventListener("pointerleave", hideTip);
+      if (st.terminal) g.addEventListener("click", () => { hideTip(); onStation(st.key); });
+    });
+    box.appendChild(s);
+    const topS = list.slice(0, 3);
+    $("#cap-st").textContent = `${n} Bahnhöfe, ein Quadrat pro Besuch · ${topS.map((x) => `${short(x.key)} ${x.visits}×`).join(", ")} · schwarz: dort gestartet oder angekommen`;
   }
 
   // =====================================================================================
@@ -491,79 +485,81 @@ export function createStats(data, root, { onStation, onTrip }) {
     const arcs = t.arcs.map((a) => { let x = 0, y = 0; return a.map(([dx, dy]) => { x += dx; y += dy; return [x * sx + tx, y * sy + ty]; }); });
     const ring = (idx) => { const out = []; for (const i of idx) { const p = i >= 0 ? arcs[i] : arcs[~i].slice().reverse(); out.push(...(out.length ? p.slice(1) : p)); } return out; };
     for (const g of t.objects.land.geometries || [t.objects.land]) for (const poly of g.type === "Polygon" ? [g.arcs] : g.arcs) coast.push(ring(poly[0]));
-    drawConv(lastK);
+    drawConv(lastK, lastZ);
   }).catch(() => {});
   const cvm = $("#cv-map"), cmx = cvm.getContext("2d");
-  let cmW = 0, cmH = 0, cmD = 1, lastK = 0;
+  let cmW = 0, cmH = 0, cmD = 1, lastK = 0, lastZ = 0;
   function sizeConvMap() {
     const r = cvm.parentElement.getBoundingClientRect();
     if (!r.width || !r.height) return;
     cmD = Math.min(devicePixelRatio || 1, 2); cmW = r.width; cmH = r.height;
     cvm.width = Math.round(cmW * cmD); cvm.height = Math.round(cmH * cmD);
     cvm.style.width = cmW + "px"; cvm.style.height = cmH + "px";
-    drawConv(lastK);
+    drawConv(lastK, lastZ);
   }
-  function drawConv(k) {
+  function drawConv(k, z) {
     if (!cmW) return;
-    const km = totalKm * k, cx0 = cmW / 2, cy0 = cmH / 2, R = Math.min(cmW, cmH) / 2 - 12;
+    const km = totalKm * k, cx0 = cmW * (cmW > 800 ? 0.6 : 0.5), cy0 = cmH * 0.54;
+    // Zoom: erst der ganze Globus, dann nah heran, so dass die bisherige Strecke gerade ins Bild passt
+    const theta = Math.max(km / 6371, 0.03), Rwhole = Math.min(cmW, cmH) * 0.42;
+    const fit = clamp((cmW > 800 ? 0.52 : 0.8) * cmW / (2 * Math.sin(Math.min(theta, 2.4) / 2)), Rwhole, cmH * 2.4);
+    const R = Rwhole + (fit - Rwhole) * z;
     const [la0, lo0] = dest(km * 0.5), s0 = Math.sin(la0 * D2R), c0 = Math.cos(la0 * D2R);
     const P = (la, lo) => {
-      const p = la * D2R, l = (lo - lo0) * D2R, cp = Math.cos(p), cl = Math.cos(l), z = s0 * Math.sin(p) + c0 * cp * cl;
-      return [cx0 + R * cp * Math.sin(l), cy0 - R * (c0 * Math.sin(p) - s0 * cp * cl), z];
+      const p = la * D2R, l = (lo - lo0) * D2R, cp = Math.cos(p), cl = Math.cos(l), zz = s0 * Math.sin(p) + c0 * cp * cl;
+      return [cx0 + R * cp * Math.sin(l), cy0 - R * (c0 * Math.sin(p) - s0 * cp * cl), zz];
     };
     cmx.setTransform(cmD, 0, 0, cmD, 0, 0);
     cmx.clearRect(0, 0, cmW, cmH);
     cmx.lineJoin = cmx.lineCap = "round";
-    // Kugel
-    cmx.beginPath(); cmx.arc(cx0, cy0, R, 0, 7); cmx.fillStyle = "#f4f4f4"; cmx.fill();
-    // Land: verdeckte Punkte werden auf den Rand gelegt
-    cmx.fillStyle = "#d9d9d9";
+    // Kugel (dunkel), Land etwas heller
+    cmx.beginPath(); cmx.arc(cx0, cy0, R, 0, 7); cmx.fillStyle = "#1b1b1b"; cmx.fill();
+    cmx.fillStyle = "#303030";
     for (const g of coast) {
       cmx.beginPath();
       let any = false;
       for (let i = 0; i < g.length; i++) {
-        let [x, y, z] = P(g[i][1], g[i][0]);
-        if (z >= 0) any = true;
+        let [x, y, zz] = P(g[i][1], g[i][0]);
+        if (zz >= 0) any = true;
         else { const dx = x - cx0, dy = y - cy0, l = Math.hypot(dx, dy) || 1; x = cx0 + (dx / l) * R; y = cy0 + (dy / l) * R; }
         i ? cmx.lineTo(x, y) : cmx.moveTo(x, y);
       }
       if (any) { cmx.closePath(); cmx.fill(); }
     }
-    // Gradnetz alle 30 Grad
-    cmx.strokeStyle = "rgba(17,17,17,0.12)"; cmx.lineWidth = 0.8; cmx.beginPath();
-    const line = (pts) => { let pen = false; for (const [la, lo] of pts) { const [x, y, z] = P(la, lo); if (z < 0) { pen = false; continue; } pen ? cmx.lineTo(x, y) : cmx.moveTo(x, y); pen = true; } };
-    for (let lo = -180; lo < 180; lo += 30) { const pts = []; for (let la = -90; la <= 90; la += 4) pts.push([la, lo]); line(pts); }
-    for (let la = -60; la <= 60; la += 30) { const pts = []; for (let lo = -180; lo <= 180; lo += 4) pts.push([la, lo]); line(pts); }
+    // Gradnetz: alle 10 Grad, weiter außen gröber
+    const gstep = R > cmH * 1.1 ? 10 : 30;
+    cmx.strokeStyle = "rgba(255,255,255,0.09)"; cmx.lineWidth = 0.8; cmx.beginPath();
+    const line = (pts) => { let pen = false; for (const [la, lo] of pts) { const [x, y, zz] = P(la, lo); if (zz < 0) { pen = false; continue; } pen ? cmx.lineTo(x, y) : cmx.moveTo(x, y); pen = true; } };
+    for (let lo = -180; lo < 180; lo += gstep) { const pts = []; for (let la = -90; la <= 90; la += 3) pts.push([la, lo]); line(pts); }
+    for (let la = -80; la <= 80; la += gstep) { const pts = []; for (let lo = -180; lo <= 180; lo += 3) pts.push([la, lo]); line(pts); }
     cmx.stroke();
-    cmx.beginPath(); cmx.arc(cx0, cy0, R, 0, 7); cmx.strokeStyle = "#111"; cmx.lineWidth = 1.5; cmx.stroke();
-    // meine Strecke als Großkreis
+    // Strecke als Großkreis, mit Leuchten, alle 1.000 km eine Marke
     if (km > 1) {
       const pts = [];
-      for (let s = 0; s <= km; s += Math.max(20, km / 160)) pts.push(dest(s));
+      for (let s = 0; s <= km; s += Math.max(15, km / 220)) pts.push(dest(s));
       pts.push(dest(km));
-      const draw = () => { cmx.beginPath(); let pen = false; for (const [la, lo] of pts) { const [x, y, z] = P(la, lo); if (z < 0) { pen = false; continue; } pen ? cmx.lineTo(x, y) : cmx.moveTo(x, y); pen = true; } cmx.stroke(); };
-      cmx.strokeStyle = "#fff"; cmx.lineWidth = 7; draw();
-      cmx.strokeStyle = "#111"; cmx.lineWidth = 3; draw();
+      const draw = () => { cmx.beginPath(); let pen = false; for (const [la, lo] of pts) { const [x, y, zz] = P(la, lo); if (zz < 0) { pen = false; continue; } pen ? cmx.lineTo(x, y) : cmx.moveTo(x, y); pen = true; } cmx.stroke(); };
+      cmx.strokeStyle = "rgba(255,255,255,0.18)"; cmx.lineWidth = 12; draw();
+      cmx.strokeStyle = "#fff"; cmx.lineWidth = 3.5; draw();
+      cmx.font = "500 11px 'IBM Plex Mono', monospace"; cmx.textAlign = "center";
+      for (let s = 1000; s <= km; s += 1000) {
+        const [la, lo] = dest(s), [x, y, zz] = P(la, lo);
+        if (zz < 0.05) continue;
+        cmx.beginPath(); cmx.arc(x, y, 4, 0, 7); cmx.fillStyle = "#1b1b1b"; cmx.fill(); cmx.lineWidth = 2; cmx.strokeStyle = "#fff"; cmx.stroke();
+        cmx.fillStyle = "rgba(255,255,255,0.8)"; cmx.fillText(`${nf(s)} km`, x, y - 12);
+      }
     }
-    // Städte
-    cmx.font = "500 12px 'Hanken Grotesk', sans-serif";
-    for (const c of cities) {
-      const [x, y, z] = P(c.la, c.lo);
-      if (z < 0.05) continue;
-      const on = c.d <= km;
-      cmx.beginPath(); cmx.arc(x, y, on ? 5 : 3.5, 0, 7); cmx.fillStyle = on ? "#111" : "#fff"; cmx.fill(); cmx.lineWidth = 1.5; cmx.strokeStyle = on ? "#111" : "#8f8f8f"; cmx.stroke();
-      const lft = x > cx0 + R * 0.55;
-      cmx.fillStyle = on ? "#111" : "#8a8a8a"; cmx.textAlign = lft ? "right" : "left";
-      cmx.lineWidth = 3; cmx.strokeStyle = "rgba(244,244,244,0.9)"; cmx.strokeText(c.name, x + (lft ? -9 : 9), y + 4);
-      cmx.fillText(c.name, x + (lft ? -9 : 9), y + 4);
-    }
-    // Frankfurt und Spitze
-    const [fx, fy, fz] = P(FRA[0], FRA[1]);
-    if (fz > 0) { cmx.beginPath(); cmx.arc(fx, fy, 6, 0, 7); cmx.fillStyle = "#111"; cmx.fill(); cmx.lineWidth = 3; cmx.strokeStyle = "#fff"; cmx.stroke(); cmx.fillStyle = "#111"; cmx.textAlign = "right"; cmx.fillText("Frankfurt", fx - 10, fy - 8); }
-    if (k > 0.02) {
-      const [hla, hlo] = dest(km), [hx, hy, hz] = P(hla, hlo);
-      if (hz > 0) { cmx.beginPath(); cmx.arc(hx, hy, 7, 0, 7); cmx.fillStyle = "#111"; cmx.fill(); cmx.lineWidth = 3; cmx.strokeStyle = "#fff"; cmx.stroke(); }
-    }
+    // Frankfurt, New York und die Spitze
+    const mark = (la, lo, label, on, big) => {
+      const [x, y, zz] = P(la, lo);
+      if (zz < 0.02 || (x < 520 && y < 360)) return; // nicht unter der Überschrift
+      cmx.beginPath(); cmx.arc(x, y, big ? 9 : 7, 0, 7); cmx.fillStyle = on ? "#fff" : "#1b1b1b"; cmx.fill(); cmx.lineWidth = 3; cmx.strokeStyle = on ? "#1b1b1b" : "#fff"; cmx.stroke();
+      cmx.font = "500 18px 'Hanken Grotesk', sans-serif"; cmx.textAlign = "left";
+      cmx.fillStyle = on ? "#fff" : "rgba(255,255,255,0.55)"; cmx.fillText(label, x + 16, y + (label.startsWith("New") ? 32 : 6));
+    };
+    mark(FRA[0], FRA[1], "Frankfurt", true, true);
+    mark(ray.la, ray.lo, `New York · ${nf(Math.round(ray.d / 10) * 10)} km`, km >= ray.d, true);
+    if (k > 0.02) { const [hla, hlo] = dest(km), [hx, hy, hz] = P(hla, hlo); if (hz > 0) { cmx.beginPath(); cmx.arc(hx, hy, 7, 0, 7); cmx.fillStyle = "#fff"; cmx.fill(); cmx.lineWidth = 3; cmx.strokeStyle = "#1b1b1b"; cmx.stroke(); } }
   }
   let lastConv = -1;
   function updateConv(force) {
@@ -573,13 +569,22 @@ export function createStats(data, root, { onStation, onTrip }) {
     if (!force && Math.abs(k - lastConv) < 1e-4) return;
     lastConv = k; lastK = k;
     $("#cv-h").textContent = nf(H * k);
-    $("#cv-km").textContent = nf(totalKm * k);
     for (const u of unitRows) {
       const v = u.n * k;
       u.num.textContent = nf(v, v < 10 ? 1 : 0);
       u.sq.forEach((q, i) => q.classList.toggle("on", i < Math.floor(v + 1e-6) || (q.classList.contains("part") && k >= 0.999)));
     }
-    drawConv(k);
+  }
+  const globeSec = $("#st-globe");
+  let lastG = -1;
+  function updateGlobe(force) {
+    const r = globeSec.getBoundingClientRect();
+    if (!force && (r.bottom < -50 || r.top > root.clientHeight + 50)) return;
+    const p = clamp(-r.top / Math.max(1, r.height - root.clientHeight), 0, 1), k = ease(clamp(p / 0.86, 0, 1)), z = ease(clamp(p / 0.16, 0, 1));
+    if (!force && Math.abs(p - lastG) < 1e-4) return;
+    lastG = p; lastK = k; lastZ = z;
+    $("#cv-km").textContent = nf(totalKm * k);
+    drawConv(k, z);
   }
   // Die Anzeigetafel: beim Scrollen klappen die Zeilen nacheinander auf (zurückscrollen leert sie wieder)
   const storySec = $("#st-story");

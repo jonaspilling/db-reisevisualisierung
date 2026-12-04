@@ -101,17 +101,19 @@
 .r-v small { font-size: 0.6rem; color: var(--ink-2); font-weight: 400; }
 .r-row.win1 .r-v { color: var(--ink); }
 #f-race .go { margin-top: 0.9rem; }
-/* Bahnhofskarte */
-.chart-svg.stmap { height: min(70vh, 660px); width: 100%; overflow: hidden; } /* Umrisse ragen über den Kartenausschnitt hinaus: abschneiden */
-.stmap .bd { fill: none; stroke: rgba(17,17,17,0.2); stroke-width: 0.8; }
-.stmap .net { fill: none; stroke: rgba(17,17,17,0.09); stroke-width: 1.2; stroke-linejoin: round; }
-.stmap .rg { fill: none; stroke: var(--ink); stroke-width: 1; opacity: 0; transition: opacity 150ms, stroke-width 150ms; }
-.chart.in .stmap .rg { opacity: 0.5; transition: opacity 700ms var(--d), stroke-width 150ms; }
-.stmap .b-c { fill: var(--ink); }
-.stmap .bub:hover .rg { opacity: 1; stroke-width: 1.6; transition-delay: 0s; }
-.stmap .b-l { font: 500 12px var(--font); fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
-.stmap .bub { cursor: default; }
-.stmap .big { cursor: pointer; }
+/* Bahnhofs-Skyline */
+.chart-svg.sky { width: 100%; }
+.sky .ground { stroke: var(--ink); stroke-width: 1.5; }
+.sky .wd { fill: #b9b9b9; transform-box: fill-box; transform-origin: center bottom; transform: scale(0); transition: fill 150ms; }
+.sky .big .wd { fill: var(--ink); }
+.chart.in .sky .wd { transform: none; transition: transform 420ms cubic-bezier(0.2, 1.5, 0.4, 1) var(--d), fill 150ms; }
+.sky .nn { font: 500 10px var(--mono); fill: var(--ink-2); }
+.sky .ln { font: 500 11px var(--font); fill: var(--ink); }
+.sky .bld:not(.big) .ln { fill: var(--ink-2); }
+.sky .bld .hit { fill: transparent; }
+.sky .bld.big { cursor: pointer; }
+.sky .bld:hover .wd { fill: var(--ink); }
+.sky .bld:hover .ln, .sky .bld:hover .nn { fill: var(--ink); font-weight: 600; }
 
 /* Anzeigetafel: Zeilen klappen beim Scrollen auf */
 .st-board { padding: 0; height: 280vh; }
@@ -129,7 +131,7 @@
 .st-conv { padding: 0; height: 240vh; }
 .sc-stage { position: sticky; top: 0; height: 100vh; height: 100dvh; padding: 6rem var(--pad) 2rem; display: flex; align-items: center; }
 .sc-stage .st-wrap { width: 100%; }
-.sc-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 6vw, 6rem); }
+.sc-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 6vw, 6rem); }
 .units { display: grid; gap: 1.4rem; margin-top: 2rem; }
 .u-l { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 500; letter-spacing: -0.02em; }
 .u-l b { font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -200,3 +202,11 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
 }
 
 .st-lead { margin: 1.8rem 0 0; max-width: 34rem; font-size: clamp(1rem, 1.5vw, 1.2rem); line-height: 1.45; letter-spacing: -0.02em; color: var(--ink-2); }
+
+/* Globus über die ganze Seite */
+.st-globe { padding: 0; height: 380vh; }
+.gl-stage { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; }
+.gl-stage canvas { position: absolute; inset: 0; display: block; }
+.gl-text { position: absolute; left: var(--pad); top: 6.2rem; max-width: 30rem; z-index: 2; pointer-events: none; text-shadow: 0 0 24px #111, 0 0 12px #111; }
+.gl-text .sc-note { color: #bdbdbd; max-width: 24rem; }
+@media (max-width: 800px) { .gl-text { top: 5.2rem; max-width: 20rem; } .st-globe { height: 340vh; } }
