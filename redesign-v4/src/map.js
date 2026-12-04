@@ -1133,19 +1133,45 @@ export function createMap(data, el) {
     return best;
   };
   // nächster Abschnitt im Bild: alle Fahrten darauf
-  function pickSeg(X, Y) {
+  // Strecke unter dem Zeiger: man muss die Linie nicht genau treffen (Umkreis PICK_R), und die gewählte Strecke
+  // bleibt, bis eine andere deutlich näher ist (STICK), damit es zwischen eng beieinander liegenden Linien nicht flackert
+  const PICK_R = 30, STICK = 10;
+  const segKey = segs.map((s) => s.trips.slice().sort((a, b) => a - b).join());
+  function pickSeg(X, Y, r0 = PICK_R) {
     if (introP() < 1) return null;
-    let best = -1, bd = 16;
+    let best = -1, bd = r0, curD = Infinity;
     for (let i = 0; i < segs.length; i++) {
       const px = segScr[4 * i];
       if (px !== px) continue;
       const py = segScr[4 * i + 1], dx = segScr[4 * i + 2] - px, dy = segScr[4 * i + 3] - py;
+      // schnelle Vorprüfung über das Rechteck des Stücks
+      if (X < Math.min(px, px + dx) - r0 - STICK || X > Math.max(px, px + dx) + r0 + STICK || Y < Math.min(py, py + dy) - r0 - STICK || Y > Math.max(py, py + dy) + r0 + STICK) continue;
       const l2 = dx * dx + dy * dy || 1e-9, k = clamp(((X - px) * dx + (Y - py) * dy) / l2, 0, 1);
       const d = Math.hypot(px + dx * k - X, py + dy * k - Y);
+      if (routeKey && segKey[i] === routeKey && d < curD) curD = d;
       if (d < bd) { bd = d; best = i; }
     }
-    return best < 0 ? null : segs[best].trips.slice().sort((a, b) => a - b);
+    if (routeKey && curD < r0 + STICK && curD <= bd + STICK) return routeKey.split(",").map(Number);
+    return best < 0 ? null : segKey[best].split(",").map(Number);
   }
+  // Fakten-Karte gleitet dem Zeiger weich hinterher, statt zu springen
+  const factPos = { x: 0, y: 0, tx: 0, ty: 0, raf: 0, fresh: true };
+  function moveFact() {
+    factPos.raf = 0;
+    factPos.x += (factPos.tx - factPos.x) * 0.22; factPos.y += (factPos.ty - factPos.y) * 0.22;
+    el.fact.style.transform = `translate(${factPos.x.toFixed(1)}px, ${factPos.y.toFixed(1)}px)`;
+    if (Math.abs(factPos.tx - factPos.x) + Math.abs(factPos.ty - factPos.y) > 0.5) factPos.raf = requestAnimationFrame(moveFact);
+  }
+  function placeFact(cx, cy) {
+    // rechts vom Zeiger, am Bildrand links davon
+    factPos.tx = cx + 22 + 260 > W ? cx - 22 - 260 : cx + 22;
+    factPos.ty = clamp(cy - 40, 70, H - 300);
+    if (factPos.fresh) { factPos.x = factPos.tx; factPos.y = factPos.ty; factPos.fresh = false; }
+    if (!factPos.raf) factPos.raf = requestAnimationFrame(moveFact);
+  }
+  // kurz verzögert lösen: wer die Linie kurz verlässt, verliert die Auswahl nicht sofort
+  let clearTimer = 0;
+  const cancelClear = () => { clearTimeout(clearTimer); clearTimer = 0; };
   el.canvas.addEventListener("pointerdown", (e) => { lastInput = performance.now(); drag = { x: e.clientX, y: e.clientY, moved: 0 }; });
   el.canvas.addEventListener("pointermove", (e) => {
     if (e.pointerType === "mouse") { lens.tx = e.clientX; lens.ty = e.clientY; if (!lens.on) { lens.on = true; lens.x = e.clientX; lens.y = e.clientY; } need(); }
@@ -1160,16 +1186,18 @@ export function createMap(data, el) {
       el.tip.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 14}px)`;
     }
     const nos = s || e.pointerType !== "mouse" ? null : pickSeg(e.clientX, e.clientY);
-    const key = nos ? nos.join() : "";
-    if (key !== routeKey) {
-      routeKey = key;
-      setHover(nos || []);
-      if (nos) { caption(tripCap(trips[nos[0]])); showTag(nos[0]); el.fact.innerHTML = factHTML(nos); } else { caption(); showTag(-1); }
-    }
-    el.fact.classList.toggle("on", !!nos);
     if (nos) {
-      const x = e.clientX + 18 + 260 > W ? e.clientX - 18 - 260 : e.clientX + 18;
-      el.fact.style.transform = `translate(${x}px, ${clamp(e.clientY - 40, 70, H - 300)}px)`;
+      cancelClear();
+      const key = nos.join();
+      if (key !== routeKey) {
+        routeKey = key;
+        setHover(nos);
+        caption(tripCap(trips[nos[0]])); showTag(nos[0]); el.fact.innerHTML = factHTML(nos);
+      }
+      el.fact.classList.add("on");
+      placeFact(e.clientX, e.clientY);
+    } else if (routeKey && !clearTimer) {
+      clearTimer = setTimeout(() => { clearTimer = 0; clearRoute(); }, s ? 0 : 160);
     }
     el.canvas.style.cursor = s || nos ? "pointer" : "default";
   });
@@ -1180,7 +1208,7 @@ export function createMap(data, el) {
     if (mode !== "map" || fly) return;
     const s = pick(e.clientX, e.clientY, e.pointerType === "mouse" ? 14 : 30); // Finger: größere Trefferfläche
     if (s) return enterStation(s);
-    const nos = e.pointerType === "mouse" ? (routeKey ? routeKey.split(",").map(Number) : null) : pickSeg(e.clientX, e.clientY);
+    const nos = e.pointerType === "mouse" ? (routeKey ? routeKey.split(",").map(Number) : null) : pickSeg(e.clientX, e.clientY, 36);
     if (nos && nos.length) playTrip(trips[nos[0]]); // mehrere Fahrten auf dem Abschnitt: die erste abspielen
   });
   el.canvas.addEventListener("pointercancel", () => (drag = null));
@@ -1188,6 +1216,8 @@ export function createMap(data, el) {
 
   let routeKey = "";
   function clearRoute() {
+    cancelClear();
+    factPos.fresh = true;
     el.fact.classList.remove("on");
     if (routeKey) { routeKey = ""; setHover([]); caption(); showTag(-1); }
   }
