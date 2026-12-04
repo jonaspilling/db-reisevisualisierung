@@ -96,6 +96,7 @@ export function createMap(data, el) {
   let hoverStation = null;
   let focus = null, focusK = 0; // Bahnhof, dessen Strecken beim Hineinfliegen bleiben (andere blenden aus)
   let ride = null; // { t, s } laufende ICE-Fahrt
+  let departing = false; // kurze Pause am Startbahnhof vor der Fahrt
   let introT0 = 0;
   const INTRO = 6000;
   let drag = null, lastInput = 0;
@@ -140,7 +141,9 @@ export function createMap(data, el) {
   const segFocused = (i) => !focus || segs[i].trips.some((no) => focus.thru.has(no));
 
   // ---------------- Zeichnen in die Szene (Graustufen: dunkel = Tinte) ----------------
-  const gray = (ink) => { const v = Math.round(255 * (1 - clamp(ink, 0, 1))); return `rgb(${v},${v},${v})`; };
+  // Farbtexte einmal vorbereitet (wird für jede Fläche gebraucht)
+  const GRAYS = Array.from({ length: 256 }, (_, v) => `rgb(${v},${v},${v})`);
+  const gray = (ink) => GRAYS[Math.round(255 * (1 - clamp(ink, 0, 1)))];
   // Linie in den Pfad; Stücke, die ganz außerhalb des Bildes liegen, werden weggelassen (sonst muss der Rasterer
   // riesige unsichtbare Umrisse berechnen, besonders bei naher Kamera)
   const CLIPM = 80;
@@ -246,7 +249,22 @@ export function createMap(data, el) {
     }
     return best;
   }
-  function polyPath(b, f, P) { b.beginPath(); f.i.forEach((i, k) => (k ? b.lineTo(sx(P[i]), sy(P[i])) : b.moveTo(sx(P[i]), sy(P[i])))); b.closePath(); }
+  // Bildpunkte eines Gebäudes in wiederverwendeten Puffern (keine neuen Arrays je Ecke und Bild)
+  let PX = new Float64Array(512), PY = new Float64Array(512), PZ = new Float64Array(512);
+  function projectInto(V, k) {
+    const n = V.length / 3;
+    if (PX.length < n) { PX = new Float64Array(n * 2); PY = new Float64Array(n * 2); PZ = new Float64Array(n * 2); }
+    const cx0 = W / 2 + ox;
+    for (let i = 0; i < n; i++) {
+      const dx = V[3 * i] - cam.tx, dy = V[3 * i + 1] - cam.ty;
+      const x1 = dx * cb - dy * sb, vy = dx * sb + dy * cb - Cy, vz = V[3 * i + 2] * k - cam.tz - Cz;
+      const z = vy * sp - vz * cp;
+      if (z < NEAR) return false;
+      PZ[i] = z; PX[i] = cx0 + (FOC * x1) / z; PY[i] = hy - (FOC * (vy * cp + vz * sp)) / z;
+    }
+    return true;
+  }
+  function polyPathS(b, f, X, Y) { const ix = f.i; b.beginPath(); b.moveTo(X[ix[0]], Y[ix[0]]); for (let k = 1; k < ix.length; k++) b.lineTo(X[ix[k]], Y[ix[k]]); b.closePath(); }
   // Abstand jedes Hauses zu den Gleisen meiner Fahrten (Meter): entlang der Strecke, wo Zug und Kamera
   // ein- und ausfahren, stehen die Häuser schon, bevor der Rest der Stadt da ist
   const CORR_M = 120, CORR_MAX = 1800;
@@ -299,16 +317,13 @@ export function createMap(data, el) {
     const roofs = [];
     for (const [bd, , k] of list) {
       if (k < 0.04) continue;
-      const P = new Array(bd.V.length / 3);
-      let ok = true;
-      for (let i = 0; i < P.length; i++) { P[i] = cs(bd.V[3 * i], bd.V[3 * i + 1], bd.V[3 * i + 2] * k); if (P[i][2] < NEAR) ok = false; }
-      if (!ok) continue;
+      if (!projectInto(bd.V, k)) continue;
       const faces = [];
       for (const f of bd.F) {
         const i0 = f.i[0], n = f.n, V = bd.V;
         if (f.kind === 2 ? camZ < V[3 * i0 + 2] : n[0] * (camX - V[3 * i0]) + n[1] * (camY - V[3 * i0 + 1]) + n[2] * (camZ - V[3 * i0 + 2]) <= 0) continue;
         let d = 0;
-        for (const i of f.i) d += P[i][2];
+        for (const i of f.i) d += PZ[i];
         faces.push([f, (f.kind === 0 ? 1e6 : 0) + d / f.i.length]);
       }
       faces.sort((p, q) => q[1] - p[1]);
@@ -317,14 +332,14 @@ export function createMap(data, el) {
         let ink = f.kind === 0 ? 0.62 - 0.42 * lam : 0.22 - 0.14 * lam;
         if (bd.station) ink = Math.min(0.85, ink * 1.15 + 0.06); else ink *= 0.62;
         b.fillStyle = gray(ink);
-        polyPath(b, f, P);
+        polyPathS(b, f, PX, PY);
         b.fill();
         if (bd.station) {
-          if (f.kind !== 0) roofs.push([f, P, ink]);
+          if (f.kind !== 0 && ride) roofs.push([f, PX.slice(0, bd.V.length / 3), PY.slice(0, bd.V.length / 3), ink]);
           b.strokeStyle = gray(Math.min(1, ink + 0.35)); b.lineWidth = 2; b.stroke();
           if (f.lines) {
             b.strokeStyle = gray(Math.min(1, ink + 0.5)); b.lineWidth = 1.3; b.beginPath();
-            for (const [p, q] of f.lines) { b.moveTo(sx(P[p]), sy(P[p])); b.lineTo(sx(P[q]), sy(P[q])); }
+            for (const [p, q] of f.lines) { b.moveTo(PX[p], PY[p]); b.lineTo(PX[q], PY[q]); }
             b.stroke();
           }
         }
@@ -334,9 +349,9 @@ export function createMap(data, el) {
       drawTrain(b, ride.t, ride.s);
       // Hallendächer halbtransparent über den Zug: er scheint unter der Halle nur durch
       b.globalAlpha = alpha * 0.72;
-      for (const [f, P, ink] of roofs) {
+      for (const [f, X, Y, ink] of roofs) {
         b.fillStyle = gray(ink); b.strokeStyle = gray(Math.min(1, ink + 0.35)); b.lineWidth = 2;
-        polyPath(b, f, P); b.fill(); b.stroke();
+        polyPathS(b, f, X, Y); b.fill(); b.stroke();
       }
     }
     b.globalAlpha = 1;
@@ -538,7 +553,7 @@ export function createMap(data, el) {
   const cellFor = (d) => {
     const c = d < 0.95 ? CELL_TRAIN + (CELL_CITY - CELL_TRAIN) * clamp((d - 0.17) / 0.78, 0, 1) : CELL_CITY + (CELL_MAP - CELL_CITY) * clamp((d - 0.95) / 4, 0, 1);
     // während Zug- und Kamerafahrten ein gröberes Raster (deutlich weniger Rechenarbeit), am Bahnhof wieder fein
-    const move = mode === "ride" || mode === "go" || mode === "enter" || mode === "leave" ? 0.5 : 0;
+    const move = !departing && (mode === "ride" || mode === "go" || mode === "enter" || mode === "leave") ? 0.5 : 0;
     return Math.round((c + move) * 2) / 2;
   };
   function cityCandidate() {
@@ -557,12 +572,15 @@ export function createMap(data, el) {
   const CITY_FULL = 1250, RISE_M = 200, RISE_V = 170, RISE_STEP = 30;
   // Kamerafahrt zum Bahnhof (ohne Zug): nur der Bahnhof, danach wächst alles von dort aus
   const flyIn = () => (mode === "go" || mode === "enter") && !ride;
-  const cityTarget = () => (cityMoving ? (flyIn() ? 90 : LOW ? 240 : 320) : CITY_FULL + RISE_M);
+  const cityTarget = () => (cityMoving ? (departing ? (LOW ? 450 : 700) : flyIn() ? 90 : LOW ? 240 : 320) : CITY_FULL + RISE_M);
   // Maske in Form der Bahnhofsschrift: jedes Wort an seiner Stelle nachgezeichnet, mit dickem Rand (Abstand zu den
   // Buchstaben), in Zellauflösung. Nur neu, wenn sich Lage, Text oder Raster ändern.
   const maskCv = document.createElement("canvas"), maskCtx = maskCv.getContext("2d", { willReadFrequently: true });
-  let maskCache = null;
+  let maskCache = null, maskUntil = 0;
   function headMask() {
+    // Die Schrift steht still, sobald ihre Einblendung vorbei ist: dann nicht mehr jedes Bild die Lage aller
+    // Wörter messen (das erzwingt jedes Mal ein Layout im Browser)
+    if (maskCache && performance.now() > maskUntil && maskCache.bw === ht.bw && maskCache.bh === ht.bh) return maskCache;
     const words = [];
     const walk = (n) => n.childNodes.forEach((c) => {
       if (c.nodeType !== 3) return walk(c);
@@ -605,7 +623,7 @@ export function createMap(data, el) {
     }
     const d = c.getImageData(0, 0, bw, bh).data, m = new Uint8Array(bw * bh);
     for (let i = 0; i < m.length; i++) m[i] = d[4 * i + 3] > 40 ? 1 : 0;
-    maskCache = { key, m };
+    maskCache = { key, m, bw, bh };
     return maskCache;
   }
   function frame(now) {
@@ -617,7 +635,7 @@ export function createMap(data, el) {
     const anim = !!(seq || fly) || introP() < 1 || lensMoving;
     const shimmer = !LOW && mode !== "ride";
     // steht das Bild, reicht ein ruhiger Takt fürs Glitzern
-    if (!anim && !dirty && now - lastFrame < 42) { if (shimmer) raf = requestAnimationFrame(frame); return; }
+    if (!anim && !dirty && now - lastFrame < 66) { if (shimmer && !raf && active) raf = requestAnimationFrame(frame); return; }
     lastFrame = now;
     dirty = false;
     if (seq) stepSeq(now);
@@ -644,14 +662,14 @@ export function createMap(data, el) {
       const dt = Math.min(0.1, (now - (c.rrT || now)) / 1000);
       c.rrT = now;
       if (c.rr0 == null) c.rr0 = 80;
-      c.rr0 = c.rr0 < target ? Math.min(target, c.rr0 + dt * (cityMoving ? 900 : RISE_V)) : flyIn() ? c.rr0 : Math.max(target, c.rr0 - dt * 700);
+      c.rr0 = c.rr0 < target ? Math.min(target, c.rr0 + dt * (departing ? 330 : cityMoving ? 900 : RISE_V)) : flyIn() ? c.rr0 : Math.max(target, c.rr0 - dt * 700);
       // in Stufen (nicht jedes Bild neu zeichnen): am Bahnhof wachsen die Häuser in Ringen aus dem Boden
-      c.rr = c.rr0 >= CITY_FULL + RISE_M ? Infinity : cityMoving ? c.rr0 : Math.ceil(c.rr0 / RISE_STEP) * RISE_STEP;
+      c.rr = c.rr0 >= CITY_FULL + RISE_M ? Infinity : cityMoving && !departing ? c.rr0 : Math.ceil(c.rr0 / RISE_STEP) * RISE_STEP;
     } else if (city && typeof city.city === "object") { city.city.rr0 = null; city.city.rrT = 0; }
     if (ca <= 0) city = null;
     const revealing = !!(city && city.city.rr !== Infinity && city.city.rr0 !== cityTarget() && !(flyIn() && city.city.rr0 > cityTarget()));
     // Pixel hinter der Bahnhofsüberschrift aussparen
-    const holes = el.head && el.head.classList.contains("on") && !el.root.classList.contains("riding") ? headMask() : null;
+    const holes = el.head && el.head.classList.contains("on") && (departing || !el.root.classList.contains("riding")) ? headMask() : null;
     ht.setCell(cellFor(cam.dist));
     if (ca < 1) projectSegs();
     const P = introP();
@@ -661,18 +679,23 @@ export function createMap(data, el) {
       noise: LOW ? (P < 1 ? 0.2 * (1 - P) : 0) : P < 1 ? 0.3 * (1 - P) + 0.06 : 0.07,
       time: t, shift: sh,
       lens: lens.k > 0.01 ? { x: lens.x, y: lens.y, r: 120, k: lens.k } : null, holes: holes && holes.m,
-      ss: mode === "ride" || mode === "go" || mode === "enter" || mode === "leave" ? 1 : 2, // in Bewegung gröber abtasten
+      ss: !departing && (mode === "ride" || mode === "go" || mode === "enter" || mode === "leave") ? 1 : 2, // in Bewegung gröber abtasten
+      // scharfe Ebene: in der Stadt laufen Striche (jedes Bild), sonst nur bei Änderungen
+      okey: city ? null : key + "|" + mode + "|" + document.fonts.status,
     }, (ctx) => { drawVectors(ctx, city, ca, t); if (ca < 1) drawStationDots(ctx, 1 - ca); drawLabels(ctx); });
     // Kilometerzähler in der Überschrift läuft mit der Eröffnung
     const km = Math.round(P * totalKm);
     if (el.headKm && km !== lastKm) { lastKm = km; el.headKm.textContent = nf(km); }
     if (revealing) dirty = true;
-    if (anim || shimmer || revealing) raf = requestAnimationFrame(frame);
+    // nur eine Schleife: hat need() während des Bildes (z. B. am Ende einer Kamerafahrt) schon das nächste Bild
+    // angefordert, kein zweites anfordern (sonst laufen nach jedem Bahnhof mehr Schleifen parallel)
+    if ((anim || shimmer || revealing) && !raf && active) raf = requestAnimationFrame(frame);
   }
 
   // ---------------- Bedienung ----------------
   function resize() {
     W = innerWidth; H = innerHeight;
+    maskUntil = performance.now() + 400;
     ht.resize(W, H);
     FOC = Math.max(W, H) * 0.9;
     ox = OX(); hy = HY();
@@ -768,6 +791,7 @@ export function createMap(data, el) {
   }
   function abort() {
     epoch++;
+    endDepart();
     if (seq) { const d = seq.done; seq = null; d(); }
     fly = null;
   }
@@ -786,6 +810,8 @@ export function createMap(data, el) {
     hideStation();
     el.root.classList.add("station", "riding");
     caption(tripCap(t));
+    keepSet = new Set([t.from, t.to]);
+    trimCities();
     await Promise.all([ensureCity(t.from), ensureCity(t.to), covering]);
     if (my !== epoch) return;
     ride = { t, s: 0.17 };
@@ -795,12 +821,22 @@ export function createMap(data, el) {
     const L = t.len, s0 = 0.17, s1 = s0 + 0.57, s2 = s1 + 1.0, sB = Math.max(s2, L - 1.6), sC = L - 0.6;
     const fr = frameBox(t.bbox, 0.45, 0.5, 0.42);
     const at = (s) => { ride.s = s; liveCard(t, s / L); };
-    if (!fromStation) Object.assign(cam, followView(t, s0));
+    // aus der Karte: erst kurz am Startbahnhof stehen (Stadt baut sich auf, oben steht, wo man losfährt),
+    // dann fährt die Kamera an den Zug heran
+    const depart = !fromStation && !!SPOT[t.from.key];
+    if (depart) { Object.assign(cam, stationView(t.from)); showDepart(t); }
+    else if (!fromStation) Object.assign(cam, followView(t, s0));
     const c0 = { ...cam };
-    showRideCard(t);
+    if (!depart) showRideCard(t);
     if (covering) uncover();
+    const near = { ...c0, dist: c0.dist * 0.88 };
+    let carded = !depart;
     const steps = [
-      { dur: fromStation ? 1400 : 200, dyn: (k) => tween(c0, followView(t, s0), k) },
+      ...(depart ? [{ dur: 2900, dyn: (k) => {
+        if (k > 0.86 && !carded) { carded = true; endDepart(); showRideCard(t); }
+        return tween(c0, near, k); // langsam ein Stück näher heran
+      } }] : []),
+      { dur: fromStation ? 1400 : depart ? 1900 : 200, dyn: (k) => tween(depart ? near : c0, followView(t, s0), k) },
       { dur: 2600, dyn: (k) => { const s = s0 + 0.57 * k ** 2.4; at(s); return followView(t, s); } },
       { dur: 2800, dyn: (k) => { const s = s1 + (s2 - s1) * k; at(s); return tween(followView(t, s), fr, k ** 1.6); } },
       { dur: clamp(1400 + t.km * 3.3, 1800, 4500), dyn: (k) => { at(s2 + (sB - s2) * k); return fr; } },
@@ -812,11 +848,28 @@ export function createMap(data, el) {
     if (!(await run([{ dur: 1500, dyn: (k) => tween(c1, stationView(t.to), k) }]))) return;
     arriveAt(t.to);
   }
+  // Abfahrt: Überschrift am Startbahnhof während der kurzen Pause vor der Fahrt
+  function showDepart(t) {
+    departing = true;
+    const [town] = SPOT[t.from.key].city.split(" · ");
+    el.head.innerHTML = `<p class="mono sh-kick">Abfahrt · ${t.p.datum.slice(0, 6)} · ${t.p.abfahrt} Uhr</p><h1 class="sh-name">${t.from.name}</h1><p class="sh-land">${town} <span class="g">→ ${t.to.name}</span></p><p class="mono sh-sub">${t.p.zuege.split(",")[0]} · ${nf(t.km)} km · ${hm(t.minutes)}</p>`;
+    el.head.classList.add("on");
+    el.root.classList.add("depart");
+    maskUntil = performance.now() + 1600; // Pixel hinter der Schrift aussparen, solange sie einblendet
+  }
+  function endDepart() {
+    if (!departing) return;
+    departing = false;
+    el.root.classList.remove("depart");
+    el.head.classList.remove("on");
+  }
   function arriveAt(s) {
     ride = null;
     mark();
     el.root.classList.remove("riding");
     here = s; viewIdx = 0;
+    keepSet = new Set([s]);
+    trimCities(); // Startbahnhof der Fahrt freigeben
     focus = s; focusK = 1;
     mode = "station";
     showStation(s);
@@ -866,9 +919,15 @@ export function createMap(data, el) {
         projectSegs();
         const pts = [];
         for (let i = 0; i < t.g.length; i += 6) { const c = cs(t.g[i], t.g[i + 1], 0); if (c[2] > NEAR) pts.push(`${sx(c).toFixed(1)},${sy(c).toFixed(1)}`); }
-        wipeEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts.join(" ")}" /></svg>`;
+        // Klick auf eine Strecke: die Linie wird zur schwarzen Fläche, darin steht groß, von wo nach wo es geht
+        wipeEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts.join(" ")}" /></svg>
+          <div class="g-title"><span class="mono">${t.p.datum} · ${nf(t.km)} km</span><b>${short(t.p.start)} → ${short(t.p.ziel)}</b></div>`;
         wipeEl.className = "wipe in";
-        setTimeout(res, 750);
+        const tt = wipeEl.querySelector(".g-title");
+        if (tt.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+          tt.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: 560, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "forwards" });
+        else tt.style.opacity = 1;
+        setTimeout(res, 1450); // Zeit, um den Titel zu lesen
       }
     });
   }
@@ -952,12 +1011,38 @@ export function createMap(data, el) {
     }
   }
 
+  // Städte sind groß (zehntausende Flächen). Es bleibt immer nur die Stadt geladen, die gerade gebraucht wird
+  // (Bahnhof, an dem man steht, bzw. Start und Ziel der laufenden Fahrt); zum Vorladen beim Darüberfahren
+  // höchstens zwei. Alles andere wird freigegeben und baut auch im Hintergrund nicht weiter.
+  const MAX_CITIES = 2;
+  let cityLRU = [], keepSet = new Set();
+  const inUse = (s) => s === here || keepSet.has(s) || (!!ride && (s === ride.t.from || s === ride.t.to));
+  function dropCity(s) {
+    if (s.city && typeof s.city === "object") s.city.dead = true;
+    s.city = null; s.cityP = null;
+    s.cityGen = (s.cityGen || 0) + 1;
+    cityLRU = cityLRU.filter((x) => x !== s);
+  }
+  // nur die gerade gebrauchten Städte behalten
+  function trimCities() { for (const s of cityLRU.slice()) if (!inUse(s)) dropCity(s); }
   function ensureCity(s) {
     if (!SPOT[s.key]) return Promise.resolve(null);
+    cityLRU = cityLRU.filter((x) => x !== s);
+    cityLRU.push(s);
+    for (const o of cityLRU.slice()) if (cityLRU.length > MAX_CITIES && o !== s && !inUse(o)) dropCity(o);
     if (s.city && typeof s.city === "object") return Promise.resolve(s.city);
     if (!s.cityP) {
+      const gen = (s.cityGen = (s.cityGen || 0) + 1);
+      const alive = () => s.cityGen === gen;
       s.city = "loading";
-      s.cityP = loadCity(s.key, base(s), s.kx, { ...SPOT[s.key], track: trackSegs(s), corr: [CORR_M, CORR_MAX] }, need).then((c) => { stationCluster(c, SPOT[s.key]); s.city = c; return c; });
+      // neu zeichnen, wenn die Stadt wächst, aber nur, wenn sie gerade zu sehen ist
+      const grow = () => { if (alive() && cityCandidate() === s) need(); };
+      s.cityP = loadCity(s.key, base(s), s.kx, { ...SPOT[s.key], track: trackSegs(s), corr: [CORR_M, CORR_MAX], alive }, grow).then((c) => {
+        if (!c || !alive()) { if (c) c.dead = true; return null; }
+        stationCluster(c, SPOT[s.key]);
+        s.city = c;
+        return c;
+      });
     }
     return s.cityP;
   }
@@ -972,9 +1057,11 @@ export function createMap(data, el) {
     el.tip.hidden = true; el.fact.classList.remove("on");
     mode = "enter"; // schon während des Ladens: keine Hover-Fenster
     el.root.classList.add("loading");
+    keepSet = new Set([s]);
     await ensureCity(s);
     el.root.classList.remove("loading");
     here = s; viewIdx = 0; focus = s;
+    trimCities(); // vorher besuchte Städte freigeben
     mode = "enter";
     showStation(s);
     const a = { ...cam };
@@ -988,7 +1075,7 @@ export function createMap(data, el) {
     mode = "leave";
     const a = { ...cam }, b = overview(), wasFocus = focusK;
     fly = { a, b, t0: performance.now(), dur: 1800, onK: (k) => { focusK = wasFocus * (1 - clamp((k - 0.35) / 0.55, 0, 1)); if (k > 0.5) el.root.classList.remove("station"); },
-      done: () => { mode = "map"; here = null; focus = null; focusK = 0; caption(); done && done(); need(); } };
+      done: () => { mode = "map"; here = null; focus = null; focusK = 0; keepSet.clear(); trimCities(); caption(); done && done(); need(); } };
     need();
   }
   // zurück zur Übersicht (Logo, Escape), egal von wo
@@ -1002,7 +1089,7 @@ export function createMap(data, el) {
     if (wipeEl) { wipeEl.className = "wipe"; wipeEl.innerHTML = ""; }
     mode = "leave";
     const a = { ...cam };
-    fly = { a, b: overview(), t0: performance.now(), dur: 1600, onK: (k) => { if (k > 0.5) el.root.classList.remove("station"); }, done: () => { mode = "map"; here = null; focus = null; focusK = 0; caption(); need(); } };
+    fly = { a, b: overview(), t0: performance.now(), dur: 1600, onK: (k) => { if (k > 0.5) el.root.classList.remove("station"); }, done: () => { mode = "map"; here = null; focus = null; focusK = 0; keepSet.clear(); trimCities(); caption(); need(); } };
     need();
   }
   function hideStation() {
@@ -1015,6 +1102,7 @@ export function createMap(data, el) {
     const [town, land = "Deutschland"] = SPOT[s.key].city.split(" · ");
     el.head.innerHTML = `<h1 class="sh-name">${s.name}</h1><p class="sh-land">${town} · ${land}</p><p class="mono sh-sub">${s.visits}× hier gewesen · ${starts.length} Abfahrten · ${ends.length} Ankünfte</p>`;
     el.head.classList.add("on");
+    maskUntil = performance.now() + 1400; // so lange läuft die Einblendung der Überschrift
     el.root.classList.add("station");
     const row = (t, kind) => {
       const other = kind === "ab" ? t.to : t.from, time = kind === "ab" ? t.p.abfahrt : t.p.ankunft;

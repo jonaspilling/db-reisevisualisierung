@@ -48,6 +48,7 @@ export class Halftone {
     if (!force && c === this.cell) return;
     this.cell = c;
     this.lastKey = null;
+    this.lastOKey = null;
     if (!this.W) return;
     const cp = Math.max(2, Math.round(c * this.dpr));
     const CW = this.cv.width;
@@ -69,7 +70,7 @@ export class Halftone {
   // lens: { x, y, r, k } in CSS-Pixeln: um den Mauszeiger werden die Punkte vergrößert (Lupe) und dunkler
   // holes: Maske in Zellauflösung (Uint8Array bw*bh); wo sie gesetzt ist, kommt kein Punkt (hinter Schrift)
   // ss: Proben pro Zelle (2 = fein, 1 = grob/schnell, z. B. während Kamerafahrten)
-  render(draw, key, { noise = 0, time = 0, shift = [0, 0], lens = null, holes = null, ss = 2 } = {}, after) {
+  render(draw, key, { noise = 0, time = 0, shift = [0, 0], lens = null, holes = null, ss = 2, okey = null } = {}, after) {
     if (!this.W) return;
     if (ss !== this.ss) {
       this.ss = ss;
@@ -127,7 +128,9 @@ export class Halftone {
       }
     }
     this.ctx.putImageData(this.img, 0, 0);
-    if (after && this.octx) {
+    // obere Ebene nur neu zeichnen, wenn sich dort etwas ändert (okey); ohne okey jedes Bild
+    if (after && this.octx && (okey === null || okey !== this.lastOKey)) {
+      this.lastOKey = okey;
       const o = this.octx;
       o.setTransform(this.odpr, 0, 0, this.odpr, 0, 0);
       o.clearRect(0, 0, this.W, this.H);

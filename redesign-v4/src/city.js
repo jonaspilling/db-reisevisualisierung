@@ -355,6 +355,7 @@ export async function loadCity(key, w, kx, opts = {}, onGrow) {
   // Kern in kurzen Portionen (laufende Kamerafahrten stocken nicht)
   let t0 = performance.now();
   while (i < recs.length && recs[i][3] < CORE_M) {
+    if (opts.alive && !opts.alive()) return null; // während des Ladens schon wieder freigegeben
     buildOne();
     if (performance.now() - t0 > 6) { await new Promise((r) => setTimeout(r, 0)); t0 = performance.now(); }
   }
@@ -373,9 +374,10 @@ export async function loadCity(key, w, kx, opts = {}, onGrow) {
     const conv = (ring) => { const m = ring.length / 2, g = new Float64Array(m * 2); for (let i = 0; i < m; i++) { const [X, Y] = toW(ring[2 * i], ring[2 * i + 1]); g[2 * i] = X; g[2 * i + 1] = Y; } return g; };
     return [conv(o), ...hs.map(conv)];
   });
-  const city = { axis: d.axis, r: d.r, buildings, raw: d, road: lines(d.road, 1), rail: lines(d.rail), water: lines(d.water), wa: areas, toW, complete: i >= recs.length };
+  const city = { axis: d.axis, r: d.r, buildings, dead: false, road: lines(d.road, 1), rail: lines(d.rail), water: lines(d.water), wa: areas, toW, complete: i >= recs.length };
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 16));
   const more = () => {
+    if (city.dead) return; // Stadt wurde freigegeben (anderer Bahnhof gewählt): nicht weiterbauen
     const s = performance.now();
     while (i < recs.length && performance.now() - s < 2.5) buildOne();
     onGrow && onGrow();

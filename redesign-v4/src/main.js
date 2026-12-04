@@ -21,6 +21,7 @@ const map = createMap(data, {
   wipe: document.getElementById("wipe"),
   headKm: document.getElementById("hkm"),
 });
+if (import.meta.env.DEV) window.__v4 = map; // nur im Live-Server: für Messungen
 const stats = createStats(data, viewStats, {
   onStation: (key) => { go("karte"); if (key) setTimeout(() => map.enterStation(key), 350); },
   onTrip: (i) => { go("karte"); setTimeout(() => map.playTrip(i), 350); },
