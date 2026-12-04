@@ -507,7 +507,7 @@ export function createStats(data, root, { onStation, onTrip }) {
     drawConv(gCur);
   }
   // Ablauf (p = Scrollposition 0..1): 0-0.10 an die Erde heranzoomen, 0.10-0.52 die Linie wächst, 0.52-0.60 Pause,
-  // 0.60-0.94 hinein bis auf wenige Kilometer am Ziel, danach steht die Karte des Ortes
+  // 0.58-0.95 hinein bis auf wenige Kilometer am Ziel, danach steht die Karte des Ortes
   const lerp = (a, b, t) => a + (b - a) * t;
   function drawConv(p) {
     if (!cmW) return;
@@ -517,11 +517,13 @@ export function createStats(data, root, { onStation, onTrip }) {
     const fit = clamp((cmW > 800 ? 0.52 : 0.8) * cmW / (2 * Math.sin(Math.min(theta, 2.4) / 2)), Rwhole, cmH * 2.4);
     let R = Rwhole + (fit - Rwhole) * zA, [la0, lo0] = dest(km * 0.5);
     // Schlussanflug: Mittelpunkt wandert zum Ziel, Radius wächst auf (fast) Straßenmaßstab
-    const zB = clamp((p - 0.6) / 0.34, 0, 1);
+    // Das Ziel bleibt im Blick: der Radius wächst gleichmäßig (im Logarithmus), der Bildmittelpunkt wandert so zum Ziel,
+    // dass dessen Position auf dem Bildschirm gleichmäßig zur Bildmitte gleitet (kein Pendeln, keine Kurve)
+    const zB = clamp((p - 0.58) / 0.37, 0, 1);
     if (zB > 0) {
-      const Rend = (cmW / 9) * 6371, cB = ease(clamp(zB / 0.6, 0, 1)), zz = ease(zB);
-      R = Math.exp(lerp(Math.log(R), Math.log(Rend), zz));
-      la0 = lerp(la0, LAND[0], cB); lo0 = lerp(lo0, LAND[1], cB);
+      const Rend = (cmW / 9) * 6371, t = zB * zB * (3 - 2 * zB), Ls = Math.log(Rend / R), f = Math.exp(-Ls * t) * (1 - t);
+      R *= Math.exp(Ls * t);
+      la0 = LAND[0] + (la0 - LAND[0]) * f; lo0 = LAND[1] + (lo0 - LAND[1]) * f;
     }
     const s0 = Math.sin(la0 * D2R), c0 = Math.cos(la0 * D2R), pxKm = R / 6371;
     const P = (la, lo) => {
