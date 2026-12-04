@@ -100,7 +100,7 @@
 .r-row.win1 .r-v { color: var(--ink); }
 #f-race .go { margin-top: 0.9rem; }
 /* Bahnhofskarte */
-.chart-svg.stmap { height: min(70vh, 660px); width: 100%; }
+.chart-svg.stmap { height: min(70vh, 660px); width: 100%; overflow: hidden; } /* Umrisse ragen über den Kartenausschnitt hinaus: abschneiden */
 .stmap .bd { fill: none; stroke: rgba(17,17,17,0.2); stroke-width: 0.8; }
 .stmap .b-c { fill: rgba(17,17,17,0.14); stroke: var(--ink); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; transform: scale(0); }
 .stmap .big .b-c { fill: var(--ink); fill-opacity: 0.88; }
