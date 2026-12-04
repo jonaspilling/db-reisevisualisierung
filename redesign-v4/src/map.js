@@ -676,7 +676,8 @@ export function createMap(data, el) {
     const key = [cam.tx, cam.ty, cam.tz, cam.dist, cam.pitch, cam.bearing].map((v) => v.toFixed(6)).join() + `|${ca.toFixed(3)}|${[...hoverSet]}|${hoverStation && hoverStation.key}|${focusK.toFixed(3)}|${P.toFixed(4)}|${ride && ride.s.toFixed(5)}|${W}x${H}|${ht.cell}|${ox.toFixed(1)}|${hy.toFixed(1)}|${city ? Math.round(city.city.rr === Infinity ? 9999 : city.city.rr) + ":" + (city.city.complete ? "c" : city.city.buildings.length >> 9) : 0}|${holes ? holes.key : ""}`;
     const sh = shimmer ? [Math.sin(t * 0.8) * 0.35, Math.cos(t * 0.6) * 0.35 + (mode === "station" ? Math.sin(t * 0.45) * 0.4 : 0)] : [0, 0];
     ht.render((b) => { if (ca < 1) drawOverview(b, 1 - ca); if (city) drawCity(b, city, ca); }, key, {
-      noise: LOW ? (P < 1 ? 0.2 * (1 - P) : 0) : P < 1 ? 0.3 * (1 - P) + 0.06 : 0.07,
+      // kein zusätzliches Rauschen beim Laden: es lag nur im Bereich des Rasters (wie ein Kasten um die Karte)
+      noise: LOW ? 0 : 0.07,
       time: t, shift: sh,
       lens: lens.k > 0.01 ? { x: lens.x, y: lens.y, r: 120, k: lens.k } : null, holes: holes && holes.m,
       ss: !departing && (mode === "ride" || mode === "go" || mode === "enter" || mode === "leave") ? 1 : 2, // in Bewegung gröber abtasten
