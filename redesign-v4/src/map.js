@@ -43,7 +43,9 @@ export function createMap(data, el) {
     Cy = -cam.dist * sp; Cz = cam.dist * cp;
     camX = cam.tx + Cy * sb; camY = cam.ty + Cy * cb; camZ = cam.tz + Cz;
   }
-  const inMap = () => mode === "map" || mode === "leave";
+  // holdMap: während die schwarze Blende noch wächst, bleibt die Karte an ihrem Platz (kein Verrutschen zur Mitte)
+  let holdMap = false;
+  const inMap = () => holdMap || mode === "map" || mode === "leave";
   // Bildmitte: Handy-Karte tiefer (oben Überschrift), Handy-Stadt höher (unten die Karte des Bahnhofs)
   const HY = () => H * (W < 700 ? (inMap() ? 0.5 : 0.36) : 0.47);
   // Desktop-Karte etwas nach rechts (links steht die Fahrtenliste), in der Stadt etwas nach links (rechts die Karte)
@@ -797,6 +799,7 @@ export function createMap(data, el) {
   }
   function abort() {
     epoch++;
+    holdMap = false;
     endDepart();
     if (seq) { const d = seq.done; seq = null; d(); }
     fly = null;
@@ -806,6 +809,7 @@ export function createMap(data, el) {
     // nur wenn man schon am Startbahnhof der Fahrt steht, geht es direkt los; an einem Durchgangsbahnhof (z. B. Köln bei
     // München → Lille) oder Zielbahnhof beginnt die Fahrt wie von der Karte: Blende mit Titel, dann am Startbahnhof
     const fromStation = mode === "station" && here === t.from;
+    const wasMap = inMap();
     // sofort raus aus dem Karten-Modus: keine Hover-Fenster mehr, während der Übergang lädt
     mode = "go";
     hoverStation = null; el.tip.hidden = true; el.fact.classList.remove("on");
@@ -813,14 +817,24 @@ export function createMap(data, el) {
     clearRoute();
     setHover([]);
     const my = epoch;
-    // Übergang aus der Karte: gewählte Zeile bzw. Strecke wächst zur schwarzen Fläche
+    // Übergang aus der Karte: gewählte Zeile bzw. Strecke wächst zur schwarzen Fläche. Bis sie den Bildschirm
+    // füllt, bleiben Karte, Überschrift und Fahrtenliste unverändert stehen.
     const covering = !fromStation ? cover(t, fromEl) : null;
-    hideStation();
-    el.root.classList.add("station", "riding");
+    if (covering && wasMap) holdMap = true;
+    if (!covering) { hideStation(); el.root.classList.add("station", "riding"); }
     caption(tripCap(t));
     keepSet = new Set([t.from, t.to]);
     trimCities();
-    await Promise.all([ensureCity(t.from), ensureCity(t.to), covering]);
+    if (covering) await covering;
+    if (my !== epoch) return;
+    // der Bildschirm ist jetzt schwarz: Oberfläche umschalten und die Karte ohne Gleiten an den neuen Platz setzen
+    if (covering) {
+      hideStation();
+      el.root.classList.add("station", "riding");
+      holdMap = false;
+      ox = OX(); hy = HY();
+    }
+    await Promise.all([ensureCity(t.from), ensureCity(t.to)]);
     if (my !== epoch) return;
     ride = { t, s: 0.17 };
     mode = "ride";
