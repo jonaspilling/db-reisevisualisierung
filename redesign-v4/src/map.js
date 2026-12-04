@@ -97,7 +97,9 @@ export function createMap(data, el) {
   let focus = null, focusK = 0; // Bahnhof, dessen Strecken beim Hineinfliegen bleiben (andere blenden aus)
   let ride = null; // { t, s } laufende ICE-Fahrt
   let departing = false; // kurze Pause am Startbahnhof vor der Fahrt
-  let introT0 = 0;
+  let introT0 = 0, borderT0 = 0;
+  const BORDER_MS = 3200; // so lange zeichnen sich die Umrisse, danach beginnen die Fahrten
+  const borderP = () => (borderT0 ? clamp((performance.now() - borderT0) / BORDER_MS, 0, 1) : 1);
   const INTRO = 6000;
   let drag = null, lastInput = 0;
   const introP = () => (introT0 ? clamp((performance.now() - introT0) / INTRO, 0, 1) : 1);
@@ -377,13 +379,15 @@ export function createMap(data, el) {
     borders = arr.map((a) => { const g = new Float64Array(a.length); for (let i = 0; i < a.length; i += 2) { const [x, y] = proj([a[i], a[i + 1]]); g[i] = x; g[i + 1] = y; } return g; });
     need();
   }).catch(() => {});
-  function drawBorders(ctx, A) {
-    if (!borders.length) return;
+  function drawBorders(ctx, A, frac = 1) {
+    if (!borders.length || frac <= 0) return;
     ctx.globalAlpha = A;
     ctx.strokeStyle = "#111"; ctx.lineWidth = 0.7; ctx.beginPath();
+    const f = 1 - (1 - frac) ** 2.2; // zeichnet sich anfangs zügig, läuft sanft aus
     for (const g of borders) {
       let pen = false;
-      for (let i = 0; i < g.length; i += 2) {
+      const end = frac >= 1 ? g.length : Math.floor((g.length / 2) * f) * 2;
+      for (let i = 0; i < end; i += 2) {
         const p = cs(g[i], g[i + 1], 0);
         if (p[2] < NEAR) { pen = false; continue; }
         if (pen) ctx.lineTo(sx(p), sy(p)); else { ctx.moveTo(sx(p), sy(p)); pen = true; }
@@ -398,7 +402,8 @@ export function createMap(data, el) {
     const A = 1 - ca;
     if (A > 0.01) {
       const P = introP();
-      drawBorders(ctx, A * 0.2 * Math.min(1, P * 3) * (1 - 0.5 * focusK));
+      const bp = borderP();
+      drawBorders(ctx, A * (0.2 + 0.18 * (1 - bp)) * (1 - 0.5 * focusK), bp);
       ctx.globalAlpha = A;
       if (P < 1) {
         // Eröffnung: jede Fahrt zieht sich in echter Reihenfolge, mit Punkt an der Spitze
@@ -632,7 +637,7 @@ export function createMap(data, el) {
     lens.k += ((lensOn ? 1 : 0) - lens.k) * 0.12;
     lens.x += (lens.tx - lens.x) * 0.3; lens.y += (lens.ty - lens.y) * 0.3;
     const lensMoving = lens.k > 0.01 && (Math.abs(lens.tx - lens.x) + Math.abs(lens.ty - lens.y) > 0.3 || Math.abs((lensOn ? 1 : 0) - lens.k) > 0.01);
-    const anim = !!(seq || fly) || introP() < 1 || lensMoving;
+    const anim = !!(seq || fly) || introP() < 1 || borderP() < 1 || lensMoving;
     const shimmer = !LOW && mode !== "ride";
     // steht das Bild, reicht ein ruhiger Takt fürs Glitzern
     if (!anim && !dirty && now - lastFrame < 66) { if (shimmer && !raf && active) raf = requestAnimationFrame(frame); return; }
@@ -673,7 +678,7 @@ export function createMap(data, el) {
     ht.setCell(cellFor(cam.dist));
     if (ca < 1) projectSegs();
     const P = introP();
-    const key = [cam.tx, cam.ty, cam.tz, cam.dist, cam.pitch, cam.bearing].map((v) => v.toFixed(6)).join() + `|${ca.toFixed(3)}|${[...hoverSet]}|${hoverStation && hoverStation.key}|${focusK.toFixed(3)}|${P.toFixed(4)}|${ride && ride.s.toFixed(5)}|${W}x${H}|${ht.cell}|${ox.toFixed(1)}|${hy.toFixed(1)}|${city ? Math.round(city.city.rr === Infinity ? 9999 : city.city.rr) + ":" + (city.city.complete ? "c" : city.city.buildings.length >> 9) : 0}|${holes ? holes.key : ""}`;
+    const key = [cam.tx, cam.ty, cam.tz, cam.dist, cam.pitch, cam.bearing].map((v) => v.toFixed(6)).join() + `|${ca.toFixed(3)}|${[...hoverSet]}|${hoverStation && hoverStation.key}|${focusK.toFixed(3)}|${P.toFixed(4)}|${borderP().toFixed(4)}|${ride && ride.s.toFixed(5)}|${W}x${H}|${ht.cell}|${ox.toFixed(1)}|${hy.toFixed(1)}|${city ? Math.round(city.city.rr === Infinity ? 9999 : city.city.rr) + ":" + (city.city.complete ? "c" : city.city.buildings.length >> 9) : 0}|${holes ? holes.key : ""}`;
     const sh = shimmer ? [Math.sin(t * 0.8) * 0.35, Math.cos(t * 0.6) * 0.35 + (mode === "station" ? Math.sin(t * 0.45) * 0.4 : 0)] : [0, 0];
     ht.render((b) => { if (ca < 1) drawOverview(b, 1 - ca); if (city) drawCity(b, city, ca); }, key, {
       // kein zusätzliches Rauschen beim Laden: es lag nur im Bereich des Rasters (wie ein Kasten um die Karte)
@@ -798,7 +803,9 @@ export function createMap(data, el) {
   }
 
   async function playTrip(t, { fromEl } = {}) {
-    const fromStation = mode === "station";
+    // nur wenn man schon am Startbahnhof der Fahrt steht, geht es direkt los; an einem Durchgangsbahnhof (z. B. Köln bei
+    // München → Lille) oder Zielbahnhof beginnt die Fahrt wie von der Karte: Blende mit Titel, dann am Startbahnhof
+    const fromStation = mode === "station" && here === t.from;
     // sofort raus aus dem Karten-Modus: keine Hover-Fenster mehr, während der Übergang lädt
     mode = "go";
     hoverStation = null; el.tip.hidden = true; el.fact.classList.remove("on");
@@ -1255,7 +1262,8 @@ export function createMap(data, el) {
 
   caption();
   resize();
-  introT0 = performance.now() + 300;
+  borderT0 = performance.now() + 150;
+  introT0 = borderT0 + BORDER_MS + 250;
   need();
 
   return {

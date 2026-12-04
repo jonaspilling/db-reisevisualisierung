@@ -59,20 +59,22 @@ export function createStats(data, root, { onStation, onTrip }) {
   const dateLong = (t) => { const d = dateOf(t); return `${d.getDate()}. ${MONTHS_LONG[d.getMonth()]}`; };
 
   // ---------------- Gerüst ----------------
-  const tiles = [
-    [nf(totalKm), "Kilometer", totalKm],
-    [nf(H), "Stunden im Zug", H],
-    [N, "Fahrten", N],
-    [stations.size, "Bahnhöfe", stations.size],
-    [stops, "Halte unterwegs", stops],
-    [trains.length, "Züge", trains.length],
-    [changes, "Umstiege", changes],
-    [lands.size, "Länder", lands.size],
-    [nf(totalKm / H), "km/h im Schnitt", totalKm / H],
-    [nf(longest.km), "km längste Fahrt", longest.km],
-    [earliest.p.abfahrt, "früheste Abfahrt", null],
-    [latest.p.ankunft, "späteste Ankunft", null],
+  // Ein langer Satz, Wort für Wort beim Scrollen: die Zahlen darin sind hervorgehoben
+  const SEG = [
+    ["Ich bin ", 0], [`${nf(totalKm)} km`, 1], [" gefahren, in ", 0], [`${N} Fahrten`, 1], [" mit ", 0], [`${trains.length} Zügen`, 1], [". Ich saß ", 0], [`${nf(H)} Stunden`, 1],
+    [" im Zug, kam an ", 0], [`${stops} Halten`, 1], [" vorbei und bin ", 0], [`${changes}× umgestiegen`, 1], [". Dabei habe ich ", 0], [`${lands.size} Länder`, 1], [" und ", 0], [`${stations.size} Bahnhöfe`, 1],
+    [" gesehen, im Schnitt mit ", 0], [`${nf(totalKm / H)} km/h`, 1], [". Die früheste Abfahrt war um ", 0], [`${earliest.p.abfahrt} Uhr`, 1], [", die späteste Ankunft um ", 0], [`${latest.p.ankunft} Uhr`, 1],
+    [". Die längste Fahrt: ", 0], [`${nf(longest.km)} km`, 1], [" am Stück.", 0],
   ];
+  // Zahlen-Wortgruppen bleiben zusammen in einer Marke; Satzzeichen kleben am Wort davor (kein Leerzeichen)
+  const words = SEG.flatMap(([t, n]) => {
+    if (n) return [{ h: `<span class="w n">${t}</span>` }];
+    const out = [], punct = t.match(/^[.,:]+/);
+    if (punct) { out.push({ h: `<span class="w">${punct[0]}</span>`, glue: true }); t = t.slice(punct[0].length); }
+    for (const w of t.split(" ").filter(Boolean)) out.push({ h: `<span class="w">${w}</span>` });
+    return out;
+  });
+  const wordsHtml = words.map((w, i) => (i && !w.glue ? " " : "") + w.h).join("");
   root.innerHTML = `
   <section class="st-sec st-hero">
     <p class="k mono">Mein Bahnjahr 2026</p>
@@ -103,16 +105,23 @@ export function createStats(data, root, { onStation, onTrip }) {
     </div>
   </section>
 
+  <section class="st-sec st-story" id="st-story">
+    <div class="ss-stage">
+      <div class="st-wrap">
+        <p class="k mono">Alles zusammengezählt</p>
+        <p class="ss-text" id="ss-text" aria-label="Zusammenfassung">${wordsHtml}</p>
+      </div>
+    </div>
+  </section>
+
   <section class="st-sec st-sum">
     <div class="st-wrap">
-      <p class="k mono">Alles zusammengezählt</p>
-      <h2 class="st-h2">Ein Jahr Bahn<br><span class="g">in zwölf Zahlen.</span></h2>
-      <div class="tiles">${tiles.map(([v, l, c]) => `<div class="tile"><b ${c != null ? `data-count="${c}"` : ""}>${c != null ? 0 : v}</b><span class="mono">${l}</span></div>`).join("")}</div>
+      <p class="k mono">In Grafiken</p>
       <div class="charts">
         <figure class="chart wide"><figcaption><b>Kilometer übers Jahr</b><span class="mono" id="cap-cum">jede Stufe ist eine Fahrt</span></figcaption><div id="c-cum"></div></figure>
-        <figure class="chart"><figcaption><b>Wann am Tag?</b><span class="mono" id="cap-day">jeder Balken: Abfahrt bis Ankunft</span></figcaption><div id="c-day"></div></figure>
-        <figure class="chart"><figcaption><b>Dauer gegen Strecke</b><span class="mono" id="cap-sc">je steiler, desto langsamer</span></figcaption><div id="c-sc"></div></figure>
-        <figure class="chart wide"><figcaption><b>Meine Bahnhöfe</b><span class="mono">Start, Ziel und jeder Halt zählen · ${KLICK} auf einen großen: auf der Karte öffnen</span></figcaption><div class="rank" id="c-rank"></div></figure>
+        <figure class="chart"><figcaption><b>Mein Tag auf der Uhr</b><span class="mono" id="cap-day">jeder Bogen ist eine Fahrt, von Abfahrt bis Ankunft</span></figcaption><div id="c-day"></div></figure>
+        <figure class="chart" id="f-race"><figcaption><b>Wer war am schnellsten?</b><span class="mono" id="cap-sc">alle starten gleichzeitig, jede so schnell wie in echt</span></figcaption><div class="race" id="c-race"></div><button type="button" class="pill dark go" id="race-go">Nochmal ▸</button></figure>
+        <figure class="chart wide"><figcaption><b>Meine Bahnhöfe</b><span class="mono" id="cap-st">Größe = wie oft dort (Start, Ziel und jeder Halt zählen)</span></figcaption><div id="c-stmap"></div></figure>
       </div>
     </div>
   </section>
@@ -128,7 +137,7 @@ export function createStats(data, root, { onStation, onTrip }) {
           </div>
           <div>
             <h2 class="st-h2"><b id="cv-km">0</b> km<br><span class="g">in gerader Linie ab Frankfurt:</span></h2>
-            <div class="line" id="cv-line"></div>
+            <div class="cvmap"><canvas id="cv-map" aria-label="Karte: mein Kilometerstand als gerade Linie ab Frankfurt, mit Städten in echter Entfernung und Richtung"></canvas></div>
             <p class="mono sc-note">Das sind ${nf((totalKm / 40075) * 100)} % des Erdumfangs und ${nf((totalKm / 384400) * 100, 1)} % des Wegs zum Mond.</p>
           </div>
         </div>
@@ -139,20 +148,10 @@ export function createStats(data, root, { onStation, onTrip }) {
   <section class="st-sec st-co2 dark" data-dark>
     <div class="st-wrap">
       <p class="k mono">CO₂</p>
-      <div class="co-head">
-        <div>
-          <h2 class="st-h2"><b data-count="${(totalKm * CO2.zug) / 1000}">0</b> kg CO₂<br><span class="g">mit dem Zug.</span></h2>
-          <p class="co-cmp" id="co-cmp"></p>
-        </div>
-        <div class="co-sw" role="group" aria-label="Vergleichen mit">
-          <span class="mono">Dieselben ${nf(totalKm)} km mit</span>
-          <button type="button" class="on" data-m="auto">dem Auto</button>
-          <button type="button" data-m="flug">dem Flugzeug</button>
-        </div>
-      </div>
-      <div class="co-grid" id="co-grid" aria-hidden="true"></div>
-      <p class="co-key mono"><i class="a"></i>Zug <i class="b"></i><span id="co-key-b">Auto</span> · ein Punkt = 10 kg</p>
-      <p class="mono co-src">Durchschnittswerte pro Personenkilometer, Umweltbundesamt 2024 (TREMOD): Fernzug ${CO2.zug} g, Auto ${CO2.auto} g (1,4 Personen pro Auto), Inlandsflug ${CO2.flug} g (inkl. Nicht-CO₂-Effekte). Rechnerisch für dieselbe Strecke.</p>
+      <h2 class="st-h2">Dieselben ${nf(totalKm)} km<br><span class="g">mit drei Verkehrsmitteln.</span></h2>
+      <div class="co-rows" id="co-rows"></div>
+      <p class="co-sum" id="co-sum"></p>
+      <p class="mono co-src">Rechnung: gefahrene Kilometer mal CO₂ pro Personenkilometer. Durchschnittswerte Umweltbundesamt 2024 (TREMOD): Fernzug ${CO2.zug} g, Auto ${CO2.auto} g (1,4 Personen im Auto), Inlandsflug ${CO2.flug} g (inkl. Nicht-CO₂-Effekte).</p>
     </div>
   </section>
 
@@ -204,6 +203,7 @@ export function createStats(data, root, { onStation, onTrip }) {
   fetch("data/borders.json").then((r) => (r.ok ? r.json() : [])).then((arr) => {
     borders = arr.map((a) => { const out = []; for (let i = 0; i < a.length; i += 2) out.push(proj([a[i], a[i + 1]])); return out; });
     sizeYear();
+    stMapRender();
   }).catch(() => {});
 
   let cw = 0, ch = 0, dpr = 1, sc = 1, ox = 0, oy = 0, bg = null, lastU = -1;
@@ -337,7 +337,7 @@ export function createStats(data, root, { onStation, onTrip }) {
     const pos = done ? doy(trips[N - 1]) / 365 : (doy(t) + (k > 0 ? 0.5 : 0)) / 365;
     fill.style.transform = `scaleX(${u <= 0 ? 0 : pos})`;
   }
-  function update(force) { updateYear(force); updateConv(force); }
+  function update(force) { updateYear(force); updateStory(force); updateConv(force); }
 
   // =====================================================================================
   // 3. Alles zusammengezählt: Grafiken
@@ -366,58 +366,79 @@ export function createStats(data, root, { onStation, onTrip }) {
     });
     $("#c-cum").appendChild(s);
   }
-  // (b) Tagesband: jede Fahrt als Balken von Abfahrt bis Ankunft auf einer 24-Stunden-Achse
+  // (b) Mein Tag auf der Uhr: jede Fahrt ein Bogen auf einem 24-Stunden-Ring (außen = spätere Fahrt)
   {
-    const Wd = 520, row = 15, T = 8, B = 30, L = 8, Rr = 8, Hh = T + N * row + B;
-    const s = svg(Wd, Hh, "day"), x = (min) => L + (min / 1440) * (Wd - L - Rr);
-    for (let h = 0; h <= 24; h += 6) {
-      node(s, "line", { x1: x(h * 60), x2: x(h * 60), y1: T - 4, y2: Hh - B + 4, class: "grid" });
-      node(s, "text", { x: x(h * 60), y: Hh - 10, class: "lbl", "text-anchor": "middle" }, `${String(h).padStart(2, "0")}:00`);
+    const S = 540, C = S / 2, R0 = 74, Rm = C - 42, step = (Rm - R0) / (N - 1);
+    const s = svg(S, S, "clock"), ang = (min) => (min / 1440) * Math.PI * 2 - Math.PI / 2, pt = (r, a) => [C + r * Math.cos(a), C + r * Math.sin(a)];
+    // Nacht (22 bis 6 Uhr) leicht getönt
+    const sector = (r1, r2, a0, a1) => { const [x1, y1] = pt(r2, a0), [x2, y2] = pt(r2, a1), [x3, y3] = pt(r1, a1), [x4, y4] = pt(r1, a0); return `M${x1},${y1} A${r2},${r2} 0 0 1 ${x2},${y2} L${x3},${y3} A${r1},${r1} 0 0 0 ${x4},${y4} Z`; };
+    node(s, "path", { d: sector(R0 - 14, Rm + 14, ang(0), ang(360)), class: "night" });
+    node(s, "path", { d: sector(R0 - 14, Rm + 14, ang(1320), ang(1440 + 360)), class: "night2" });
+    for (let h = 0; h < 24; h += 3) {
+      const a = ang(h * 60), [x1, y1] = pt(R0 - 14, a), [x2, y2] = pt(Rm + 14, a), [tx, ty] = pt(Rm + 28, a);
+      node(s, "line", { x1, y1, x2, y2, class: "grid" });
+      node(s, "text", { x: tx, y: ty + 4, class: "lbl", "text-anchor": "middle" }, `${h}`);
     }
+    node(s, "text", { x: C, y: C - 6, class: "c-big", "text-anchor": "middle" }, "24 h");
+    node(s, "text", { x: C, y: C + 16, class: "lbl", "text-anchor": "middle" }, "Uhrzeit");
     trips.forEach((t, i) => {
-      const a = toMin(t.p.abfahrt), e = Math.max(a + 10, toMin(t.p.ankunft) < a ? 1440 : toMin(t.p.ankunft));
-      const g = node(s, "g", { class: "bar-g" + (t === earliest || t === latest ? " hi" : "") });
-      node(g, "rect", { x: x(a), y: T + i * row + 3, width: x(e) - x(a), height: row - 6, rx: 2, class: "bar grow", style: `--d:${i * 40}ms` });
-      node(g, "rect", { x: 0, y: T + i * row, width: Wd, height: row, class: "hit" });
+      const r = R0 + i * step, a0 = toMin(t.p.abfahrt), a1 = a0 + t.minutes;
+      const [x0, y0] = pt(r, ang(a0)), [x1, y1] = pt(r, ang(a1)), d = `M${x0},${y0} A${r},${r} 0 ${t.minutes > 720 ? 1 : 0} 1 ${x1},${y1}`;
+      const g = node(s, "g", { class: "arc-g" + (t === earliest || t === latest ? " hi" : "") });
+      node(g, "circle", { cx: C, cy: C, r, class: "ring" });
+      node(g, "path", { d, class: "arc", pathLength: 1, style: `--d:${i * 70}ms` });
+      node(g, "path", { d, class: "hit" });
       hoverTrip(g, t);
     });
     $("#c-day").appendChild(s);
-    $("#cap-day").textContent = `früheste Abfahrt ${earliest.p.abfahrt}, späteste Ankunft ${latest.p.ankunft}`;
+    $("#cap-day").textContent = `früheste Abfahrt ${earliest.p.abfahrt} Uhr, späteste Ankunft ${latest.p.ankunft} Uhr`;
   }
-  // (c) Dauer gegen Strecke: ein Punkt pro Fahrt, Hilfslinien für 100, 150 und 200 km/h
+  // (c) Rennen: alle Fahrten starten gleichzeitig, jede mit ihrem echten Durchschnittstempo
+  let raceStart = () => {};
   {
-    const Wd = 520, Hh = 300 + 15, L = 40, Rr = 14, T = 12, B = 34;
-    const kmMax = Math.ceil(longest.km / 200) * 200, minMax = Math.ceil(Math.max(...trips.map((t) => t.minutes)) / 120) * 120;
-    const s = svg(Wd, Hh, "sc"), x = (km) => L + (km / kmMax) * (Wd - L - Rr), y = (m) => T + (1 - m / minMax) * (Hh - T - B);
-    for (let k = 0; k <= kmMax; k += 200) node(s, "text", { x: x(k), y: Hh - 12, class: "lbl", "text-anchor": "middle" }, k ? `${k} km` : "0");
-    for (let m = 120; m <= minMax; m += 120) node(s, "text", { x: L - 6, y: y(m) + 4, class: "lbl", "text-anchor": "end" }, `${m / 60} h`);
-    for (const v of [100, 150, 200]) {
-      const mEnd = Math.min(minMax, (kmMax / v) * 60), kEnd = (mEnd / 60) * v;
-      node(s, "line", { x1: x(0), y1: y(0), x2: x(kEnd), y2: y(mEnd), class: "ref" });
-      node(s, "text", { x: x(kEnd) - 4, y: y(mEnd) - 6, class: "lbl ref-l", "text-anchor": "end" }, `${v} km/h`);
-    }
-    trips.forEach((t, i) => {
-      const g = node(s, "g", { class: "pt" + (t === fastest ? " hi" : "") });
-      node(g, "circle", { cx: x(t.km), cy: y(t.minutes), r: t === fastest ? 6.5 : 5, class: "dot pop", style: `--d:${i * 35}ms` });
-      node(g, "circle", { cx: x(t.km), cy: y(t.minutes), r: 14, class: "hit" });
-      hoverTrip(g, t, ` · ${nf(kmh(t))} km/h`);
+    const box = $("#c-race"), BASE = 2800, vMax = kmh(fastest);
+    trips.slice().sort((a, b) => kmh(b) - kmh(a)).forEach((t, i) => {
+      const v = kmh(t), row = document.createElement("button");
+      row.type = "button"; row.className = "r-row" + (i === 0 ? " win1" : "");
+      row.style.setProperty("--dur", `${(BASE * vMax) / v}ms`);
+      row.innerHTML = `<span class="r-l mono">${t.p.datum.slice(0, 6)} ${short(t.p.start)} → ${short(t.p.ziel)}</span><span class="r-t"><i></i></span><b class="r-v mono">${nf(v)} <small>km/h</small></b>`;
+      hoverTrip(row, t, ` · ${nf(v)} km/h`);
+      box.appendChild(row);
     });
-    $("#c-sc").appendChild(s);
-    $("#cap-sc").textContent = `am schnellsten: ${short(fastest.p.start)} → ${short(fastest.p.ziel)}, ${nf(kmh(fastest))} km/h`;
+    raceStart = () => { box.classList.remove("go"); void box.offsetWidth; box.classList.add("go"); };
+    $("#race-go").addEventListener("click", raceStart);
+    $("#cap-sc").textContent = `am schnellsten: ${short(fastest.p.start)} → ${short(fastest.p.ziel)}, ${nf(vMax)} km/h`;
   }
-  // (d) Bahnhöfe: Rangliste, große Bahnhöfe öffnen sich auf der Karte
+  // (d) Bahnhöfe als Blasen auf der Karte: Größe = wie oft ich dort war
+  let stMapRender = () => {};
   {
-    const box = $("#c-rank"), list = [...stations.values()].sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name)).slice(0, 10), max = list[0].visits;
-    list.forEach((s, i) => {
-      const r = document.createElement(s.terminal ? "button" : "div");
-      if (s.terminal) r.type = "button";
-      r.className = "rk" + (s.terminal ? " big" : "");
-      r.style.setProperty("--w", (s.visits / max).toFixed(3));
-      r.style.setProperty("--d", `${i * 60}ms`);
-      r.innerHTML = `<span class="rk-n">${short(s.key)}</span><span class="rk-b"><i></i></span><b class="mono">${s.visits}×</b>`;
-      if (s.terminal) r.addEventListener("click", () => onStation(s.key));
-      box.appendChild(r);
-    });
+    const box = $("#c-stmap"), Wd = 780, mg = 40, bw = bx1 - bx0, bh = by1 - by0, sc2 = (Wd - 2 * mg) / bw, Hh = bh * sc2 + 2 * mg;
+    const X = (p) => mg + (p[0] - bx0) * sc2, Y = (p) => mg + (by1 - p[1]) * sc2;
+    stMapRender = () => {
+      box.innerHTML = "";
+      const s = svg(Wd, Hh, "stmap");
+      let d = "";
+      for (const g of borders) g.forEach((p, i) => (d += `${i ? "L" : "M"}${X(p).toFixed(1)},${Y(p).toFixed(1)}`));
+      if (d) node(s, "path", { d, class: "bd" });
+      const list = [...stations.values()].sort((a, b) => b.visits - a.visits);
+      list.slice().reverse().forEach((st, i) => {
+        const x = X(st.w), y = Y(st.w), r = 3.5 + Math.sqrt(st.visits) * 4;
+        const g = node(s, "g", { class: "bub" + (st.terminal ? " big" : "") });
+        node(g, "circle", { cx: x, cy: y, r, class: "b-c", style: `--d:${i * 25}ms` });
+        node(g, "circle", { cx: x, cy: y, r: Math.max(r + 8, 16), class: "hit" });
+        if (st.terminal) {
+          const left = x > Wd * 0.8 || /Augsburg/.test(st.key);
+          node(g, "text", { x: x + (left ? -r - 7 : r + 7), y: y + 4, class: "b-l", "text-anchor": left ? "end" : "start" }, `${short(st.key)} ${st.visits}×`);
+        }
+        g.addEventListener("pointermove", (e) => showTip(e, `<b>${st.name}</b><span>${st.visits}× dort${st.terminal ? ` · ${KLICK}: auf der Karte öffnen` : ""}</span>`));
+        g.addEventListener("pointerleave", hideTip);
+        if (st.terminal) g.addEventListener("click", () => { hideTip(); onStation(st.key); });
+      });
+      box.appendChild(s);
+    };
+    stMapRender();
+    const topS = [...stations.values()].sort((a, b) => b.visits - a.visits).slice(0, 3);
+    $("#cap-st").textContent = `${topS.map((x) => `${short(x.key)} ${x.visits}×`).join(", ")} · ${KLICK} auf einen großen Bahnhof: öffnen`;
   }
 
   // =====================================================================================
@@ -437,19 +458,72 @@ export function createStats(data, root, { onStation, onTrip }) {
     $("#cv-units").appendChild(row);
     return { n, num: row.querySelector("b"), sq: [...row.querySelectorAll("i")] };
   });
-  const cities = CITIES.map(([name, la, lo]) => [name, greatCircle(FRA, [la, lo])]).sort((a, b) => a[1] - b[1]);
-  const lineMax = cities[cities.length - 1][1];
-  const lineBox = $("#cv-line");
-  lineBox.innerHTML = `<div class="ln-axis"><i class="ln-fill" id="ln-fill"></i><span class="ln-me mono" id="ln-me">Frankfurt</span></div>
-    <ol class="ln-cities">${cities.map(([n, d]) => `<li style="--y:${(d / lineMax).toFixed(4)}"><span>${n}</span><span class="mono">${nf(Math.round(d / 10) * 10)} km</span></li>`).join("")}</ol>`;
-  const lnFill = $("#ln-fill"), lnMe = $("#ln-me"), cityEls = [...lineBox.querySelectorAll("li")];
+  // Abstandstreue Azimutalprojektion um Frankfurt: Entfernung vom Mittelpunkt = echte Kilometer
+  const D2R = Math.PI / 180, la0 = FRA[0] * D2R, lo0 = FRA[1] * D2R;
+  const az = (la, lo) => {
+    const p = la * D2R, l = lo * D2R - lo0, cc = Math.sin(la0) * Math.sin(p) + Math.cos(la0) * Math.cos(p) * Math.cos(l), c = Math.acos(clamp(cc, -1, 1)), k = c < 1e-9 ? 1 : c / Math.sin(c);
+    return [6371 * k * Math.cos(p) * Math.sin(l), 6371 * k * (Math.cos(la0) * Math.sin(p) - Math.sin(la0) * Math.cos(p) * Math.cos(l))];
+  };
+  const cities = CITIES.map(([name, la, lo]) => { const [x, y] = az(la, lo); return { name, d: greatCircle(FRA, [la, lo]), x, y }; }).sort((a, b) => a.d - b.d);
+  const ray = cities.find((c) => c.name === "New York") || cities[cities.length - 1];
+  const RV = 9600; // so viele Kilometer reicht der Kartenrand
+  const cvm = $("#cv-map"), cmx = cvm.getContext("2d");
+  let cmW = 0, cmH = 0, cmD = 1, bAz = null, bAzFor = null, lastK = 0;
+  function sizeConvMap() {
+    const r = cvm.parentElement.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    cmD = Math.min(devicePixelRatio || 1, 2); cmW = r.width; cmH = r.height;
+    cvm.width = Math.round(cmW * cmD); cvm.height = Math.round(cmH * cmD);
+    cvm.style.width = cmW + "px"; cvm.style.height = cmH + "px";
+    drawConv(lastK);
+  }
+  function drawConv(k) {
+    if (!cmW) return;
+    const km = totalKm * k, cx0 = cmW / 2, cy0 = cmH / 2, sc3 = Math.min(cmW, cmH) / 2 / RV * 0.96;
+    const Xc = (x) => cx0 + x * sc3, Yc = (y) => cy0 - y * sc3;
+    cmx.setTransform(cmD, 0, 0, cmD, 0, 0);
+    cmx.clearRect(0, 0, cmW, cmH);
+    // Entfernungsringe
+    cmx.lineWidth = 1; cmx.strokeStyle = "#ececec"; cmx.fillStyle = "#b0b0b0"; cmx.font = "10px 'IBM Plex Mono', monospace"; cmx.textAlign = "center";
+    for (let rk = 2000; rk <= 8000; rk += 2000) {
+      cmx.beginPath(); cmx.arc(cx0, cy0, rk * sc3, 0, 7); cmx.stroke();
+      cmx.fillText(`${nf(rk)} km`, cx0, cy0 - rk * sc3 - 4);
+    }
+    // Umrisse (Europa) in dieser Projektion
+    if (borders.length && bAzFor !== borders) { bAz = borders.map((g) => g.map((p) => { const [lo, la] = lonlat(p); return az(la, lo); })); bAzFor = borders; }
+    if (bAz) {
+      cmx.strokeStyle = "rgba(17,17,17,0.22)"; cmx.lineWidth = 0.8; cmx.beginPath();
+      for (const g of bAz) g.forEach((p, i) => (i ? cmx.lineTo(Xc(p[0]), Yc(p[1])) : cmx.moveTo(Xc(p[0]), Yc(p[1]))));
+      cmx.stroke();
+    }
+    // Kreis und gerade Linie meiner Kilometer
+    cmx.beginPath(); cmx.arc(cx0, cy0, km * sc3, 0, 7); cmx.fillStyle = "rgba(17,17,17,0.05)"; cmx.fill();
+    cmx.setLineDash([4, 5]); cmx.strokeStyle = "#111"; cmx.lineWidth = 1.2; cmx.stroke(); cmx.setLineDash([]);
+    const ux = ray.x / ray.d, uy = ray.y / ray.d, ex = Xc(ux * km), ey = Yc(uy * km);
+    cmx.beginPath(); cmx.moveTo(cx0, cy0); cmx.lineTo(ex, ey); cmx.lineWidth = 3; cmx.strokeStyle = "#111"; cmx.lineCap = "round"; cmx.stroke();
+    // Städte
+    cmx.font = "500 12px 'Hanken Grotesk', sans-serif";
+    for (const c of cities) {
+      const x = Xc(c.x), y = Yc(c.y), on = c.d <= km;
+      cmx.beginPath(); cmx.arc(x, y, on ? 5 : 3.5, 0, 7); cmx.fillStyle = on ? "#111" : "#fff"; cmx.fill(); cmx.lineWidth = 1.5; cmx.strokeStyle = on ? "#111" : "#b0b0b0"; cmx.stroke();
+      const lft = x > cmW - 90 || c.name === "Lissabon";
+      cmx.fillStyle = on ? "#111" : "#a8a8a8"; cmx.textAlign = lft ? "right" : "left";
+      cmx.fillText(c.name, x + (lft ? -9 : 9), y + 4);
+    }
+    // Frankfurt und Spitze
+    cmx.beginPath(); cmx.arc(cx0, cy0, 6, 0, 7); cmx.fillStyle = "#111"; cmx.fill(); cmx.lineWidth = 3; cmx.strokeStyle = "#fff"; cmx.stroke();
+    cmx.fillStyle = "#111"; cmx.textAlign = "right"; cmx.fillText("Frankfurt", cx0 - 10, cy0 - 9);
+    if (k > 0.02) {
+      cmx.beginPath(); cmx.arc(ex, ey, 7, 0, 7); cmx.fillStyle = "#111"; cmx.fill(); cmx.lineWidth = 3; cmx.strokeStyle = "#fff"; cmx.stroke();
+    }
+  }
   let lastConv = -1;
   function updateConv(force) {
     const r = conv.getBoundingClientRect();
     if (!force && (r.bottom < -50 || r.top > root.clientHeight + 50)) return;
     const p = clamp(-r.top / Math.max(1, r.height - root.clientHeight) * 1.25, 0, 1), k = ease(p);
     if (!force && Math.abs(k - lastConv) < 1e-4) return;
-    lastConv = k;
+    lastConv = k; lastK = k;
     $("#cv-h").textContent = nf(H * k);
     $("#cv-km").textContent = nf(totalKm * k);
     for (const u of unitRows) {
@@ -457,30 +531,37 @@ export function createStats(data, root, { onStation, onTrip }) {
       u.num.textContent = nf(v, v < 10 ? 1 : 0);
       u.sq.forEach((q, i) => q.classList.toggle("on", i < Math.floor(v + 1e-6) || (q.classList.contains("part") && k >= 0.999)));
     }
-    const km = totalKm * k, f = km / lineMax;
-    lnFill.style.transform = `scaleY(${f})`;
-    lnMe.style.top = `${f * 100}%`;
-    lnMe.textContent = k < 0.02 ? "Frankfurt" : `ich · ${nf(km)} km`;
-    cityEls.forEach((li, i) => li.classList.toggle("on", cities[i][1] <= km));
+    drawConv(k);
+  }
+  // Der lange Satz: Wort für Wort dunkel beim Scrollen
+  const storySec = $("#st-story"), ssWords = [...root.querySelectorAll("#ss-text .w")];
+  let lit = 0;
+  function updateStory(force) {
+    const r = storySec.getBoundingClientRect();
+    if (!force && (r.bottom < -50 || r.top > root.clientHeight + 50)) return;
+    const p = clamp(-r.top / Math.max(1, r.height - root.clientHeight), 0, 1), n = Math.ceil(clamp(p / 0.86, 0, 1) * ssWords.length);
+    if (n === lit && !force) return;
+    ssWords.forEach((w, i) => w.classList.toggle("on", i < n));
+    lit = n;
   }
 
   // =====================================================================================
-  // 5. CO₂: Punktraster, ein Punkt = 10 kg
+  // 5. CO₂: drei Balken, alles in Kilogramm
   // =====================================================================================
   {
-    const kg = (m) => (totalKm * CO2[m]) / 1000, grid = $("#co-grid"), cmp = $("#co-cmp"), keyB = $("#co-key-b");
-    const total = Math.ceil(kg("flug") / 10), nZug = Math.round(kg("zug") / 10);
-    grid.innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i < nZug ? "a" : ""}" style="--d:${Math.max(0, i - nZug) * 4}ms"></i>`).join("");
-    const dots = [...grid.children];
-    const set = (m) => {
-      const n = Math.round(kg(m) / 10);
-      dots.forEach((d, i) => d.classList.toggle("b", i >= nZug && i < n));
-      root.querySelectorAll(".co-sw button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
-      keyB.textContent = CO2_NAME[m];
-      cmp.innerHTML = `Mit ${m === "auto" ? "dem Auto" : "dem Flugzeug"}: <b>${nf(kg(m))} kg</b>, ${nf(kg(m) / kg("zug"), 1)}× so viel.<br><span class="g">${nf(kg(m) - kg("zug"))} kg gespart.</span>`;
-    };
-    root.querySelectorAll(".co-sw button").forEach((b) => b.addEventListener("click", () => set(b.dataset.m)));
-    set("auto");
+    const kg = (m) => (totalKm * CO2[m]) / 1000, box = $("#co-rows"), max = kg("flug"), z = kg("zug");
+    const LABEL = { zug: "Mit dem Zug", auto: "Mit dem Auto", flug: "Mit dem Flugzeug" };
+    for (const mm of ["zug", "auto", "flug"]) {
+      const row = document.createElement("div");
+      row.className = "co-row " + mm;
+      row.style.setProperty("--w", (kg(mm) / max).toFixed(4));
+      row.innerHTML = `<span class="co-l">${LABEL[mm]}${mm === "zug" ? ` <em class="mono">so bin ich gefahren</em>` : ""}</span>
+        <span class="co-b"><i></i></span>
+        <b class="co-v"><span data-count="${kg(mm)}">0</span> <small>kg CO₂</small></b>
+        <span class="co-x mono">${mm === "zug" ? "Mein Wert" : `${nf(kg(mm) / z, 1)}× so viel · +${nf(kg(mm) - z)} kg`}</span>`;
+      box.appendChild(row);
+    }
+    $("#co-sum").innerHTML = `Mit dem Flugzeug hätte dieselbe Strecke <b>${nf(kg("flug") / z, 1)}× so viel</b> CO₂ verursacht, mit dem Auto <b>${nf(kg("auto") / z, 1)}× so viel</b>.`;
   }
 
   $("#s-to-map").addEventListener("click", () => onStation(null));
@@ -501,9 +582,10 @@ export function createStats(data, root, { onStation, onTrip }) {
     if (!e.isIntersecting) return;
     e.target.classList.add("in");
     e.target.querySelectorAll("[data-count]").forEach(countUp);
+    if (e.target.id === "f-race") raceStart();
     io.unobserve(e.target);
   }), { root, threshold: 0.25 });
-  root.querySelectorAll(".st-hero, .tiles, .chart, .co-head, .co-grid, .st-end").forEach((x) => io.observe(x));
+  root.querySelectorAll(".st-hero, .chart, .co-rows, .st-end").forEach((x) => io.observe(x));
 
   // Kopfzeile hell/dunkel je nach Abschnitt darunter
   const darkSecs = [...root.querySelectorAll("[data-dark]")];
@@ -519,6 +601,7 @@ export function createStats(data, root, { onStation, onTrip }) {
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(false); headTone(); });
   }, { passive: true });
   new ResizeObserver(() => { if (visible) sizeYear(); }).observe(cv.parentElement);
+  new ResizeObserver(() => { if (visible) sizeConvMap(); }).observe(cvm.parentElement);
 
   return {
     show() {
@@ -526,6 +609,7 @@ export function createStats(data, root, { onStation, onTrip }) {
       root.tabIndex = -1;
       root.focus({ preventScroll: true });
       sizeYear();
+      sizeConvMap();
       update(true);
       headTone();
     },
