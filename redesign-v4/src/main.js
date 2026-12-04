@@ -1,4 +1,4 @@
-// Bordbistro V4: zwei Tabs, "Karte" (Punktraster-Karte mit 3D-Bahnhöfen) und "Zahlen" (interaktive Statistiken).
+// Bordbistro V4: zwei Tabs, "Karte" (Punktraster-Karte mit 3D-Bahnhöfen) und "Stats" (interaktive Statistiken).
 import { loadData } from "./data.js";
 import { createMap } from "./map.js";
 import { createStats } from "./stats.js";
@@ -22,24 +22,51 @@ const map = createMap(data, {
   headKm: document.getElementById("hkm"),
 });
 if (import.meta.env.DEV) window.__v4 = map; // nur im Live-Server: für Messungen
+
+// Von der Statistik auf die Karte: Stelle merken, damit man mit "Zurück" (Knopf oder Browser) genau dort weitermacht
+let statsScroll = 0, fromStats = false, tab = "karte";
+function fromStatsGo(fn) {
+  statsScroll = viewStats.scrollTop;
+  fromStats = true;
+  document.body.classList.add("from-stats");
+  history.pushState(null, "", "#karte");
+  fn();
+}
 const stats = createStats(data, viewStats, {
-  onStation: (key) => { go("karte"); if (key) setTimeout(() => map.enterStation(key), 350); },
-  onTrip: (i) => { go("karte"); setTimeout(() => map.playTrip(i), 350); },
+  onStation: (key) => fromStatsGo(() => { go("karte", false); if (key) setTimeout(() => map.enterStation(key), 350); }),
+  onTrip: (i) => fromStatsGo(() => { go("karte", false); setTimeout(() => map.playTrip(i), 350); }),
 });
 
-function go(tab, push = true) {
-  const isMap = tab !== "stats";
+function go(next, push = true) {
+  const isMap = next !== "stats";
+  if (tab === "stats") statsScroll = viewStats.scrollTop;
+  tab = isMap ? "karte" : "stats";
   viewMap.hidden = !isMap;
   viewStats.hidden = isMap;
-  document.body.dataset.tab = isMap ? "karte" : "stats";
-  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === (isMap ? "karte" : "stats")));
-  if (isMap) { stats.hide(); map.show(); } else { map.hide(); stats.show(); }
+  document.body.dataset.tab = tab;
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  if (isMap) { stats.hide(); map.show(); }
+  else {
+    // zurück zur Statistik: an derselben Stelle weitermachen; die Karte wird beendet
+    if (fromStats) { map.home(); viewStats.scrollTop = statsScroll; }
+    fromStats = false;
+    document.body.classList.remove("from-stats");
+    map.hide(); stats.show();
+    viewStats.scrollTop = statsScroll;
+  }
   if (push) history.replaceState(null, "", isMap ? "#karte" : "#stats");
 }
 // "Karte" setzt immer auf die normale Kartenübersicht zurück
-document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { go(b.dataset.tab); if (b.dataset.tab === "karte") map.home(); }));
+function plainMap() { fromStats = false; document.body.classList.remove("from-stats"); }
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.tab === "karte") plainMap();
+  go(b.dataset.tab);
+  if (b.dataset.tab === "karte") map.home();
+}));
 // Logo: immer zurück zur Kartenübersicht
-document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); go("karte"); map.home(); });
+document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); plainMap(); go("karte"); map.home(); });
+// Knopf oben rechts: zurück zur Statistik, an dieselbe Stelle
+document.getElementById("back-stats").addEventListener("click", () => { history.pushState(null, "", "#stats"); go("stats", false); });
 // Pixel um die Maus (überall) und Pixel-Zerfall auf dem Logo
 cursorPixels();
 grain(); // feines Pixelrauschen auf der ganzen Seite
@@ -48,5 +75,6 @@ brand.addEventListener("pointerenter", () => scramble(brand));
 setTimeout(() => scramble(brand, 900), 300);
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("pointerenter", () => scramble(b, 360)));
 go(/^#(stats|zahlen)$/.test(location.hash) ? "stats" : "karte", false);
+// Browser-Zurück/Vor: zwischen Statistik und Karte wechseln
 addEventListener("hashchange", () => go(/^#(stats|zahlen)$/.test(location.hash) ? "stats" : "karte", false));
 document.body.classList.add("ready");

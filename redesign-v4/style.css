@@ -79,7 +79,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sh-name { margin: 0; text-wrap: balance; font-size: clamp(2.2rem, 4.8vw, 4.8rem); font-weight: 500; line-height: 0.95; letter-spacing: -0.055em; text-shadow: 0 0 18px #fff, 0 0 32px #fff; }
 .map-head { position: absolute; left: var(--pad); top: calc(var(--pad) + 3.6rem); pointer-events: none; }
 .m-h1 { margin: 0; font-size: clamp(2rem, 4.6vw, 4.2rem); font-weight: 500; line-height: 0.98; letter-spacing: -0.055em; }
-.m-sub { margin: 0.8rem 0 0; font-size: 0.7rem; text-transform: uppercase; color: var(--ink-2); }
+.m-sub { margin: 0.8rem 0 0; max-width: 25rem; font-size: 0.7rem; line-height: 1.5; text-transform: uppercase; color: var(--ink-2); }
 body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
 .view-map.loading #map { cursor: progress; }
@@ -209,11 +209,11 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
   .year { width: 19rem; }
   .y-axis { display: block; max-height: none; flex: none; }
   .y-months { display: none; }
-  .y-track { border-left: 0; display: grid; gap: 2px; }
+  .y-track { border-left: 0; display: grid; gap: 0; }
   .y-bar {
     position: relative; top: auto; left: auto; margin: 0; width: 100%; height: auto;
     display: grid; grid-template-columns: 2.6rem 8.4rem 1fr 3.6rem; align-items: center; gap: 0.5rem;
-    padding: 0.42rem 0.55rem; border-radius: 10px; text-align: left;
+    padding: 0.5rem 0.55rem; border-radius: 10px; text-align: left;
     font: 0.72rem var(--mono); color: var(--ink-2);
     animation: rowin 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i) * 35ms + 300ms);
     transition: background-color 150ms, color 150ms, transform 200ms;
@@ -336,3 +336,8 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
   .view-map.station .year { display: none; }
 
 }
+
+/* Zurück zur Statistik (wenn man von dort auf die Karte gekommen ist) */
+.back-stats { display: none; justify-self: end; }
+body.from-stats[data-tab="karte"] .back-stats { display: inline-flex; }
+body.from-stats[data-tab="karte"] .top-meta { display: none; }
