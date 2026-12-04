@@ -33,8 +33,8 @@ function fromStatsGo(fn) {
   fn();
 }
 const stats = createStats(data, viewStats, {
-  onStation: (key) => fromStatsGo(() => { go("karte", false); if (key) setTimeout(() => map.enterStation(key), 350); }),
-  onTrip: (i) => fromStatsGo(() => { go("karte", false); setTimeout(() => map.playTrip(i), 350); }),
+  onStation: (key) => fromStatsGo(() => { if (key) map.stationFromStats(key, () => go("karte", false)); else go("karte", false); }),
+  onTrip: (i) => fromStatsGo(() => map.rideFromStats(i, () => go("karte", false))),
 });
 
 function go(next, push = true) {

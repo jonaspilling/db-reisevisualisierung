@@ -806,10 +806,10 @@ export function createMap(data, el) {
     fly = null;
   }
 
-  async function playTrip(t, { fromEl } = {}) {
+  async function playTrip(t, { fromEl, covered } = {}) {
     // nur wenn man schon am Startbahnhof der Fahrt steht, geht es direkt los; an einem Durchgangsbahnhof (z. B. Köln bei
     // München → Lille) oder Zielbahnhof beginnt die Fahrt wie von der Karte: Blende mit Titel, dann am Startbahnhof
-    const fromStation = mode === "station" && here === t.from;
+    const fromStation = !covered && mode === "station" && here === t.from;
     const wasMap = inMap();
     // sofort raus aus dem Karten-Modus: keine Hover-Fenster mehr, während der Übergang lädt
     mode = "go";
@@ -820,7 +820,7 @@ export function createMap(data, el) {
     const my = epoch;
     // Übergang aus der Karte: gewählte Zeile bzw. Strecke wächst zur schwarzen Fläche. Bis sie den Bildschirm
     // füllt, bleiben Karte, Überschrift und Fahrtenliste unverändert stehen.
-    const covering = !fromStation ? cover(t, fromEl) : null;
+    const covering = covered ? Promise.resolve() : !fromStation ? cover(t, fromEl) : null;
     if (covering && wasMap) holdMap = true;
     if (!covering) { hideStation(); el.root.classList.add("station", "riding"); }
     caption(tripCap(t));
@@ -921,6 +921,34 @@ export function createMap(data, el) {
     ox = OX(); hy = HY();
     need();
     uncover();
+  }
+
+  // Übergang aus der Statistik: der Bildschirm blendet noch auf der Statistik zu Schwarz (mit Titel), erst darunter
+  // wird auf die Karte gewechselt; die Fahrt bzw. der Flug zum Bahnhof startet danach direkt, die Blende öffnet sich dort
+  async function blackTitle(kick, title) {
+    if (!wipeEl) return;
+    wipeEl.className = "wipe";
+    wipeEl.innerHTML = `<div class="grow"></div><div class="g-title"><span class="mono">${kick}</span><b>${title}</b></div>`;
+    const g = wipeEl.querySelector(".grow"), tt = wipeEl.querySelector(".g-title");
+    Object.assign(g.style, { left: 0, top: 0, width: innerWidth + "px", height: innerHeight + "px", borderRadius: 0 });
+    if (g.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 480, easing: "ease-out", fill: "forwards" });
+      tt.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: 480, delay: 300, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "forwards" });
+    } else tt.style.opacity = 1;
+    await new Promise((r) => setTimeout(r, 1250));
+  }
+  async function rideFromStats(i, swap) {
+    const t = trips[i], s = storyFor(t);
+    await blackTitle(`${s ? s.tag + " · " : ""}${t.p.datum} · ${nf(t.km)} km`, `${short(t.p.start)} → ${short(t.p.ziel)}`);
+    swap();
+    await playTrip(t, { covered: true });
+  }
+  async function stationFromStats(key, swap) {
+    const s = stations.get(key);
+    if (!s) return swap();
+    await blackTitle(`${s.visits}× hier gewesen`, short(s.key));
+    swap();
+    await enterStation(s, { covered: true });
   }
 
   // Übergang: die gewählte Zeile (oder Strecke) dehnt sich zur schwarzen Fläche, danach öffnet sich ein Kreis
@@ -1087,7 +1115,7 @@ export function createMap(data, el) {
   }
 
   // ---------------- Bahnhof ----------------
-  async function enterStation(s) {
+  async function enterStation(s, { covered } = {}) {
     if (!SPOT[s.key] || seq) return;
     fly = null;
     clearRoute();
@@ -1103,6 +1131,7 @@ export function createMap(data, el) {
     trimCities(); // vorher besuchte Städte freigeben
     mode = "enter";
     showStation(s);
+    if (covered) uncover();
     const a = { ...cam };
     fly = { a, b: stationView(s), t0: performance.now(), dur: 2100, onK: (k) => (focusK = clamp(k * 1.8, 0, 1)), done: () => { mode = "station"; need(); } };
     need();
@@ -1304,6 +1333,7 @@ export function createMap(data, el) {
     hide() { active = false; },
     home,
     enterStation: (key) => { const s = stations.get(key); if (s) enterStation(s); },
+    rideFromStats, stationFromStats,
     playTrip: (i) => playTrip(trips[i]),
     get mode() { return mode; },
   };
