@@ -194,6 +194,31 @@ export function createStats(data, root, { onStation, onTrip }) {
   const $ = (s) => root.querySelector(s);
   // Funken im Halbton-Look: leuchten an bestimmten Stellen kurz auf (neben Zahlen, Überschriften, Tafelzeilen)
   const bursts = createBursts();
+  // Wiederkehrende Funken: alle ein bis zwei Sekunden leuchtet irgendwo neben sichtbarem Text oder einer Zahl einer auf;
+  // dazu einer, wenn der Zeiger über eine Überschrift oder Zahl fährt
+  const SPARK_SEL = ".st-mega b, .st-h, .st-h2, .why-h, .in-text, .sy-route, .sy-date, .sy-clock, .sy-nums b, .bd-v, .u-l, .co-v, .st-lead, .gl-text h2, .why-n b, .why-p, .chart figcaption b, .co-sum";
+  let sparkOn = false, sparkTimer = 0;
+  function ambient() {
+    const els = [...root.querySelectorAll(SPARK_SEL)].filter((e) => { const rr = e.getBoundingClientRect(); return rr.width > 24 && rr.height > 10 && rr.bottom > 100 && rr.top < innerHeight - 50; });
+    if (els.length) {
+      const e = els[(Math.random() * els.length) | 0], rr = e.getBoundingClientRect(), q = Math.random();
+      let x, y;
+      if (q < 0.45) { x = rr.right + 10 + Math.random() * 34; y = rr.top + Math.random() * rr.height; }
+      else if (q < 0.8) { x = rr.left + Math.random() * Math.min(rr.width, 700); y = rr.top - 8 - Math.random() * 16; }
+      else { x = rr.left - 12 - Math.random() * 28; y = rr.top + Math.random() * rr.height; }
+      x = clamp(x, 24, innerWidth - 40); y = clamp(y, 100, innerHeight - 40);
+      bursts.burst(x, y, { size: 0.7 + Math.random() * 0.8, sats: Math.random() < 0.5 ? 1 : 2, ink: e.closest(".dark") ? "255,255,255" : "17,17,17" });
+    }
+    sparkTimer = sparkOn ? setTimeout(ambient, 700 + Math.random() * 1300) : 0;
+  }
+  const coolUntil = new WeakMap();
+  root.addEventListener("pointerover", (ev) => {
+    if (ev.pointerType !== "mouse") return;
+    const el = ev.target.closest && ev.target.closest(SPARK_SEL);
+    if (!el || (coolUntil.get(el) || 0) > performance.now()) return;
+    coolUntil.set(el, performance.now() + 1800);
+    bursts.burst(ev.clientX + 16, ev.clientY - 10, { size: 0.8, sats: 1, ink: el.closest(".dark") ? "255,255,255" : "17,17,17" });
+  });
   const tip = document.getElementById("tip");
   const showTip = (e, html) => { tip.hidden = false; tip.innerHTML = html; tip.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 14}px)`; };
   const hideTip = () => (tip.hidden = true);
@@ -253,6 +278,8 @@ export function createStats(data, root, { onStation, onTrip }) {
     sc = Math.min((cw - 2 * m) / (bx1 - bx0), (ch - 2 * m) / (by1 - by0));
     ox = (cw - (bx1 - bx0) * sc) / 2; oy = (ch - (by1 - by0) * sc) / 2;
     // Hintergrund (Grenzen, alle Strecken ganz blass) einmal vorzeichnen
+    doneCv = document.createElement("canvas");
+    doneCv.width = cv.width; doneCv.height = cv.height; doneKey = -1;
     bg = document.createElement("canvas");
     bg.width = cv.width; bg.height = cv.height;
     const b = bg.getContext("2d");
@@ -268,17 +295,22 @@ export function createStats(data, root, { onStation, onTrip }) {
     update(true);
   }
   // Teilstück einer Fahrt in den Pfad; gibt die Spitze zurück
-  function partial(t, k) {
+  function partial(t, k, c = cx) {
     const L = t.len * k;
-    cx.moveTo(X(t.pts[0]), Y(t.pts[0]));
+    c.moveTo(X(t.pts[0]), Y(t.pts[0]));
     let i = 1;
-    for (; i < t.pts.length && t.cum[i] <= L; i++) cx.lineTo(X(t.pts[i]), Y(t.pts[i]));
+    for (; i < t.pts.length && t.cum[i] <= L; i++) c.lineTo(X(t.pts[i]), Y(t.pts[i]));
     if (i >= t.pts.length) return t.pts[t.pts.length - 1];
     const f = (L - t.cum[i - 1]) / (t.cum[i] - t.cum[i - 1] || 1), a = t.pts[i - 1], b = t.pts[i];
     const p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-    cx.lineTo(X(p), Y(p));
+    c.lineTo(X(p), Y(p));
     return p;
   }
+  // Ebene mit den schon fertig gefahrenen Strecken: nur neu gezeichnet, wenn eine Fahrt dazukommt oder wegfällt
+  // (sonst müssten bei jedem Scroll-Bild alle bisherigen Strecken mit tausenden Punkten neu gezogen werden)
+  let doneCv = null, doneKey = -1;
+  const MONO = getComputedStyle(root).getPropertyValue("--mono").trim() || "monospace";
+  const lblW = new Map();
   function drawYear(u) {
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cx.clearRect(0, 0, cw, ch);
@@ -286,15 +318,22 @@ export function createStats(data, root, { onStation, onTrip }) {
     cx.lineJoin = cx.lineCap = "round";
     // gefahrene Strecken: halbdurchsichtig, oft gefahrene Abschnitte werden heller
     const cur = Math.min(N - 1, Math.floor(u));
-    cx.strokeStyle = "rgba(255,255,255,0.32)"; cx.lineWidth = 2;
-    for (let i = 0; i < N; i++) {
-      const k = clamp((u - i) / DRIVE, 0, 1);
-      if (k <= 0 || (i === cur && k < 1)) continue;
-      cx.beginPath(); partial(trips[i], k); cx.stroke();
+    const kCur = clamp((u - cur) / DRIVE, 0, 1), doneN = cur + (kCur >= 1 ? 1 : 0);
+    if (doneCv) {
+      if (doneKey !== doneN) {
+        doneKey = doneN;
+        const dc = doneCv.getContext("2d");
+        dc.setTransform(dpr, 0, 0, dpr, 0, 0);
+        dc.clearRect(0, 0, cw, ch);
+        dc.lineJoin = dc.lineCap = "round";
+        dc.strokeStyle = "rgba(255,255,255,0.32)"; dc.lineWidth = 2;
+        for (let i = 0; i < doneN; i++) { dc.beginPath(); partial(trips[i], 1, dc); dc.stroke(); }
+      }
+      cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(doneCv, 0, 0); cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     // Bahnhöfe, sobald erreicht
     let nSt = 0;
-    cx.font = `500 11px ${getComputedStyle(root).getPropertyValue("--mono") || "monospace"}`;
+    cx.font = `500 11px ${MONO}`;
     cx.textBaseline = "middle";
     for (const [s, at] of stFirst) {
       if (at > u + 1e-6) continue;
@@ -302,7 +341,9 @@ export function createStats(data, root, { onStation, onTrip }) {
       const x = X(s.w), y = Y(s.w), r = s.terminal ? 3.4 : 1.8;
       cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill();
       if (s.terminal) {
-        const txt = short(s.key).toUpperCase(), right = x + 8 + cx.measureText(txt).width < cw - 4;
+        const txt = short(s.key).toUpperCase();
+        if (!lblW.has(txt)) lblW.set(txt, cx.measureText(txt).width);
+        const right = x + 8 + lblW.get(txt) < cw - 4;
         cx.fillStyle = "rgba(255,255,255,0.75)"; cx.textAlign = right ? "left" : "right"; cx.fillText(txt, right ? x + 8 : x - 8, y);
       }
     }
@@ -850,6 +891,7 @@ const whyEl = $("#why");
   return {
     show() {
       visible = true;
+      sparkOn = true; if (!sparkTimer) sparkTimer = setTimeout(ambient, 900);
       root.tabIndex = -1;
       root.focus({ preventScroll: true });
       sizeYear();
@@ -857,6 +899,6 @@ const whyEl = $("#why");
       update(true);
       headTone();
     },
-    hide() { visible = false; document.body.classList.remove("dark-top"); hideTip(); },
+    hide() { visible = false; sparkOn = false; clearTimeout(sparkTimer); sparkTimer = 0; document.body.classList.remove("dark-top"); hideTip(); },
   };
 }
