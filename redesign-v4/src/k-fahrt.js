@@ -123,6 +123,14 @@ function loadTile(key) {
   }).catch(() => { t.st = "none"; });
   return t.p;
 }
+// Dächer: flach erfasste Bahnhofsbauten bekommen sonst automatisch eine Bogenhalle. Die gibt es auf dieser Fahrt nur in
+// Frankfurt (in OSM flach erfasst); Köln und Lüttich haben ihre Bögen schon in den Daten. Augsburg, Stuttgart, Ulm …
+// haben flache Bahnsteigdächer.
+const HALLS = [["Frankfurt(Main)Hbf", 0.48], ["Köln Hbf", 0.38]].map(([n, rise]) => ({ w: stations.get(n).w, rise }));
+function roofOpts(p) {
+  const h = HALLS.find((h) => Math.hypot(p[0] - h.w[0], p[1] - h.w[1]) < 0.6);
+  return h ? { rise: h.rise } : { halls: false };
+}
 // Gebäude im Leerlauf bauen, Kacheln nahe am Zug zuerst
 let building = false;
 function build() {
@@ -134,7 +142,7 @@ function build() {
     for (const t of order) {
       while (t.ri < t.recs.length && performance.now() - t0 < 8) {
         const rec = t.recs[t.ri++];
-        try { fixHeight(rec, {}); const m = buildMesh(rec, t.toW); m.st = rec[6]; t.b.push(m); builtN++; } catch { /* kaputte Geometrie */ }
+        try { fixHeight(rec, roofOpts(t.toW(rec[7][0], rec[7][1]))); const m = buildMesh(rec, t.toW); m.st = rec[6]; t.b.push(m); builtN++; } catch { /* kaputte Geometrie */ }
       }
       if (performance.now() - t0 >= 8) break;
     }
@@ -312,7 +320,17 @@ function drawScene(b, sHead) {
     }
   }
   b.globalAlpha = 1;
+  // Platz für die Zahl: das Raster läuft zur Textseite hin aus (Punkte werden kleiner bis zum Papier)
+  if (wash.k > 0.003) {
+    const { k, x, y } = wash, gr = W >= 900 ? b.createLinearGradient(x + 16, 0, x + Math.min(340, W * 0.26), 0) : b.createLinearGradient(0, y - 6, 0, y - 170);
+    gr.addColorStop(0, `rgba(255,255,255,${k})`); gr.addColorStop(0.55, `rgba(255,255,255,${0.45 * k})`); gr.addColorStop(1, "rgba(255,255,255,0)");
+    b.fillStyle = gr;
+    if (W >= 900) b.fillRect(-10, -10, x + Math.min(340, W * 0.26) + 10, H + 20);
+    else b.fillRect(-10, y - 170, W + 20, H - y + 190);
+  }
 }
+// Auswaschung hinter dem Text: k (0..1), x = rechte Kante des Texts (Desktop), y = Oberkante (Handy)
+const wash = { k: 0, x: 0, y: 0 };
 
 // Ländergrenzen (wie auf der Karte), für den Blick von oben
 let borders = [];
@@ -320,13 +338,40 @@ fetch("data/borders.json").then((r) => (r.ok ? r.json() : [])).then((arr) => {
   borders = arr.map((a) => { const g = new Float64Array(a.length); for (let i = 0; i < a.length; i += 2) { const [x, y] = proj([a[i], a[i + 1]]); g[i] = x; g[i + 1] = y; } return g; });
 }).catch(() => {});
 const TG = Float64Array.from(T.pts.flat());
-function lineTo(o, g, from = 0, to = g.length, cont = false) {
-  let pen = cont;
-  for (let i = from; i < to; i += 2) {
+// Linien auf den Bildschirm zugeschnitten: Stücke weit außerhalb (beim Sinken der Kamera Millionen Pixel lang)
+// ließen den Browser sonst jede Strichelung und Kante mitrechnen; das war das Ruckeln im Flug
+// seg(ax, ay, bx, by, neu): sichtbares Stück; neu = die Linie war davor unterbrochen
+function clipSegs(g, seg) {
+  const x0 = -40, y0 = -40, x1 = W + 40, y1 = H + 40;
+  let has = false, pX = 0, pY = 0, pen = false, t0 = 0, t1 = 1;
+  const clip = (p, q) => { if (p === 0) return q >= 0; const r = q / p; if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } return true; };
+  for (let i = 0; i < g.length; i += 2) {
     const c = cs(g[i], g[i + 1], 0);
-    if (c[2] < NEAR) { pen = false; continue; }
-    if (pen) o.lineTo(sx(c), sy(c)); else { o.moveTo(sx(c), sy(c)); pen = true; }
+    if (c[2] < NEAR) { has = pen = false; continue; }
+    const X = sx(c), Y = sy(c);
+    if (has) {
+      // Strecke (pX,pY)-(X,Y) aufs Rechteck schneiden (Liang-Barsky)
+      t0 = 0; t1 = 1; const dx = X - pX, dy = Y - pY;
+      if (clip(-dx, pX - x0) && clip(dx, x1 - pX) && clip(-dy, pY - y0) && clip(dy, y1 - pY)) {
+        seg(pX + dx * t0, pY + dy * t0, pX + dx * t1, pY + dy * t1, !pen || t0 > 0);
+        pen = t1 === 1;
+      } else pen = false;
+    }
+    pX = X; pY = Y; has = true;
   }
+}
+function lineTo(o, g) {
+  clipSegs(g, (ax, ay, bx, by, neu) => { if (neu) o.moveTo(ax, ay); o.lineTo(bx, by); });
+}
+// gepunktet, aber selbst gesetzt: setLineDash auf langen Linien ließ den Browser bis zu 0,4 s hängen
+function dotsTo(o, g, gap = 6, r = 1.1) {
+  let rest = 0;
+  clipSegs(g, (ax, ay, bx, by, neu) => {
+    if (neu) rest = 0;
+    const L = Math.hypot(bx - ax, by - ay);
+    for (let d = rest; d < L; d += gap) { const k = d / L; o.rect(ax + (bx - ax) * k - r, ay + (by - ay) * k - r, 2 * r, 2 * r); }
+    rest = (rest - L) % gap; if (rest < 0) rest += gap;
+  });
 }
 // Scharfe Ebene: von oben Grenzen, die ganze Strecke und der Zug als Punkt; Namen der Bahnhöfe, der nächste schwarz
 function drawMap(o, s) {
@@ -340,10 +385,12 @@ function drawMap(o, s) {
   o.beginPath(); for (const t of trips) if (t !== T) lineTo(o, t.g); o.stroke();
   // gefahrener Teil durchgezogen, der Rest gepunktet
   let i = 1; while (i < T.pts.length - 1 && T.cum[i] < s) i++;
+  const p = posAt(s), c = cs(p[0], p[1], 0);
+  const done = new Float64Array(i * 2 + 2); done.set(TG.subarray(0, i * 2)); done[i * 2] = p[0]; done[i * 2 + 1] = p[1];
+  const rest = new Float64Array(TG.length - i * 2 + 2); rest[0] = p[0]; rest[1] = p[1]; rest.set(TG.subarray(i * 2), 2);
   o.globalAlpha = k; o.lineWidth = 2;
-  o.beginPath(); lineTo(o, TG, 0, i * 2); const p = posAt(s), c = cs(p[0], p[1], 0); if (c[2] > NEAR) o.lineTo(sx(c), sy(c)); o.stroke();
-  o.setLineDash([1, 5]); o.lineWidth = 2;
-  o.beginPath(); const on = c[2] > NEAR; if (on) o.moveTo(sx(c), sy(c)); lineTo(o, TG, i * 2, TG.length, on); o.stroke(); o.setLineDash([]);
+  o.beginPath(); lineTo(o, done); o.stroke();
+  o.fillStyle = "#111"; o.beginPath(); dotsTo(o, rest); o.fill();
   if (c[2] > NEAR) {
     o.globalAlpha = sm((fk - 0.35) / 0.4);
     o.fillStyle = "#111"; o.strokeStyle = "#fff"; o.lineWidth = 3;
@@ -357,9 +404,17 @@ function drawLabels(o, nextIdx) {
   stops.forEach((p, j) => {
     const w = posAt(p.at), c0 = cs(w[0], w[1], 0), c1 = cs(w[0], w[1], 0.11 * Math.max(1, cam.dist / 0.2) ** 0.5);
     if (c0[2] < 0.05 || c0[2] > far) return;
-    const X = sx(c1), Y = sy(c1), next = j === nextIdx;
-    o.globalAlpha = next ? 1 : clamp(1.2 - c0[2] / (far * 0.85), 0.3, 1);
-    o.strokeStyle = "#111"; o.lineWidth = 1; o.setLineDash([2, 3]); o.beginPath(); o.moveTo(sx(c0), sy(c0)); o.lineTo(X, Y + 12); o.stroke(); o.setLineDash([]);
+    const X = sx(c1), Y = sy(c1), X0 = sx(c0), Y0 = sy(c0), next = j === nextIdx;
+    // außerhalb des Bildes nichts zeichnen (die Hinweislinie wäre sonst beim Sinken der Kamera riesig lang)
+    if (X < -150 || X > W + 150 || Y < -60 || Y > H + 60 || Math.abs(Y0 - Y) > H) return;
+    // hinter dem Text der Zahl ausblenden
+    const behind = wash.k * (W >= 900 ? clamp((wash.x + 90 - X) / 120, 0, 1) : clamp((Y - wash.y + 60) / 100, 0, 1));
+    if (behind > 0.97) return;
+    o.globalAlpha = (next ? 1 : clamp(1.2 - c0[2] / (far * 0.85), 0.3, 1)) * (1 - behind);
+    o.fillStyle = "#111"; o.beginPath();
+    const L = Math.hypot(X - X0, Y + 12 - Y0);
+    for (let d = 0; d < L; d += 5) { const k = d / L; o.rect(X0 + (X - X0) * k - 0.5, Y0 + (Y + 12 - Y0) * k - 1, 1, 2); }
+    o.fill();
     o.font = `500 ${next ? 12 : 11}px "IBM Plex Mono", ui-monospace, monospace`;
     const tw = o.measureText(p.name).width + 20;
     o.fillStyle = next ? "#111" : "rgba(255,255,255,.95)";
@@ -429,7 +484,7 @@ function countUp(el) {
 }
 
 // ---------------- Ablauf ----------------
-const st = { j: 0, s: 0, plan: null, pt0: 0 };
+const st = { j: 0, s: 0, plan: null, pt0: 0, intro: false };
 const clock = (s) => { const d = new Date(T.t0 + (T.t1 - T.t0) * clamp(s / T.len, 0, 1)); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 function showNext(txt) {
   if (!txt) { nextEl.classList.remove("on"); return; }
@@ -445,7 +500,7 @@ function showCard(j) {
     <div class="fh-row">${last ? `<button class="pill dark" id="again">Nochmal von vorn</button><span class="fh-hint mono">${n} Halte, ${n} Zahlen</span>` : `<button class="pill dark" id="go">${j === 0 ? "Losfahren" : "Weiterfahren"} ▸</button><span class="fh-hint mono">Leertaste</span>`}</div>`;
   card.classList.remove("on"); void card.offsetWidth; card.classList.add("on");
   const g = $("go"); if (g) g.onclick = depart;
-  const a = $("again"); if (a) a.onclick = start;
+  const a = $("again"); if (a) a.onclick = () => start();
   // erst die Zahl, dann die Balken, dann Funken
   setTimeout(() => { if (my !== cardGen) return; const num = card.querySelector(".num[data-n]"); if (num) countUp(num); }, 260);
   setTimeout(() => { if (my !== cardGen) return; const v = card.querySelector(".fh-vis"); if (v) v.classList.add("go"); }, 700);
@@ -485,9 +540,9 @@ function buildProg() {
   prog.querySelectorAll("button").forEach((b) => (b.onclick = () => { st.plan = null; showNext(null); jumpTo(+b.dataset.j); }));
 }
 let jumpGen = 0;
-async function jumpTo(j) {
+async function jumpTo(j, intro = false) {
   const my = ++jumpGen;
-  st.j = j; st.s = stops[j].s; smooth = null;
+  st.j = j; st.s = stops[j].s; smooth = null; st.intro = false;
   card.classList.remove("on");
   loadEl.classList.add("on");
   await Promise.race([want(st.s - 1.5, st.s + 5), new Promise((r) => setTimeout(r, 5000))]);
@@ -495,16 +550,36 @@ async function jumpTo(j) {
   await new Promise((r) => setTimeout(r, 350)); // erste Gebäude bauen lassen
   loadEl.classList.remove("on");
   gcTiles(st.s);
-  showCard(j);
+  if (intro) showIntro(); else showCard(j);
 }
-function start() {
+// Vor der Abfahrt: worum es geht und wie es geht (nur beim ersten Mal)
+function showIntro() {
+  st.intro = true;
+  card.innerHTML = `<div class="fh-top mono"><span>Zugfahrt · ${dateLabel(T)} · ${T.p.abfahrt} Uhr</span><span>Gleis frei</span></div>
+    <p class="fh-k mono">Mitfahren</p>
+    <div class="fh-big fh-big-t">${nf(T.km)}<small>km</small></div>
+    <p class="fh-tx">Meine längste Fahrt des Jahres: im ICE von München nach Lille, auf den echten Gleisen und durch die echten Städte.</p>
+    <ol class="fh-steps">
+      <li><span><b>${stops.length} Halte, ${stops.length} Zahlen.</b> An jedem Bahnhof steht eine Zahl aus meinem Bahnjahr 2026.</span></li>
+      <li><span><b>Weiterfahren</b> mit dem Knopf oder der Leertaste. Unterwegs steigt die Kamera auf und zeigt die Strecke auf der Karte.</span></li>
+      <li><span><b>Springen</b> kannst du jederzeit über die Punkte unten.</span></li>
+    </ol>
+    <div class="fh-row"><button class="pill dark" id="board">Einsteigen ▸</button><span class="fh-hint mono">Leertaste</span></div>`;
+  card.classList.remove("on"); void card.offsetWidth; card.classList.add("on");
+  $("board").onclick = board;
+}
+function board() { st.intro = false; showCard(st.j); }
+function start(intro = false) {
   st.plan = null; showNext(null);
   facts = shuffle(FACTS).slice(0, stops.length);
   buildProg();
-  jumpTo(0);
+  jumpTo(0, intro);
 }
 addEventListener("keydown", (e) => {
-  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); if (!st.plan && card.classList.contains("on")) { if (st.j >= stops.length - 1) start(); else depart(); } }
+  if (e.key !== " " && e.key !== "ArrowRight") return;
+  e.preventDefault();
+  if (st.plan || !card.classList.contains("on")) return;
+  if (st.intro) board(); else if (st.j >= stops.length - 1) start(); else depart();
 });
 
 // ---------------- Bild für Bild ----------------
@@ -541,11 +616,16 @@ function frame(now) {
   ox += (oxT - ox) * (1 - Math.exp(-dt * 3));
   const hyT = card.classList.contains("on") && W < 900 ? 0.3 : 0.56;
   hyf += (hyT - hyf) * (1 - Math.exp(-dt * 3));
+  // das Raster weicht dem Text: Kante des Texts messen, Stärke weich nachführen
+  const on = card.classList.contains("on");
+  wash.k += ((on ? 1 : 0) - wash.k) * (1 - Math.exp(-dt * (on ? 4 : 6)));
+  if (wash.k < 0.003) wash.k = 0;
+  if (on) { const r = card.getBoundingClientRect(), f = cv.getBoundingClientRect(); wash.x = r.right - f.left; wash.y = r.top - f.top; }
   const s = st.s, sHead = s + HALF;
   follow(sHead, dt);
   setup();
   for (const t of tiles.values()) t.near = t.mid ? Math.hypot(t.mid[0] - cam.tx, t.mid[1] - cam.ty) : 9;
-  const key = `${cam.tx.toFixed(6)},${cam.ty.toFixed(6)},${cam.bearing.toFixed(5)},${cam.dist.toFixed(5)}|${s.toFixed(5)}|${ox.toFixed(1)},${hyf.toFixed(4)}|${builtN}|${W}x${H}`;
+  const key = `${cam.tx.toFixed(6)},${cam.ty.toFixed(6)},${cam.bearing.toFixed(5)},${cam.dist.toFixed(5)}|${s.toFixed(5)}|${ox.toFixed(1)},${hyf.toFixed(4)},${wash.k.toFixed(3)},${wash.x.toFixed(0)},${wash.y.toFixed(0)}|${builtN}|${W}x${H}`;
   const changed = key !== lastKey; lastKey = key;
   ht.render((b) => drawScene(b, sHead), key, {
     noise: LOW ? 0 : 0.05, time: now / 1000,
@@ -564,5 +644,5 @@ setInterval(() => {
   bursts.burst(r.right + 22, r.top + 40 + Math.random() * (r.height - 80), { size: 0.55 + Math.random() * 0.5, sats: 1 });
 }, 2400);
 
-start();
+start(true);
 requestAnimationFrame(frame);

@@ -13,9 +13,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const V4 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const R = 6371, COS0 = Math.cos((50 * Math.PI) / 180), K = (R * Math.PI) / 180, TX = 0.05, TY = 0.035;
 const proj = ([lon, lat]) => [lon * K * COS0, lat * K];
-const WIN = 2.6; // km vor und nach jedem Halt nachrouten
+const WIN = +(process.env.WIN || 6); // km vor und nach jedem Halt nachrouten
 const SNAP = 0.014; // Stützpunkt höchstens 14 m neben einem Gleis
-const MAXTURN = (55 * Math.PI) / 180; // schärfer kann kein Zug abbiegen (Stützpunkte nach Vereinfachung)
+const MAXTURN = (+(process.env.MT || 55) * Math.PI) / 180; // schärfer kann kein Zug abbiegen (Stützpunkte nach Vereinfachung)
 
 const routes = JSON.parse(fs.readFileSync(path.join(V4, "data/routes.geojson"), "utf8"));
 const stations = JSON.parse(fs.readFileSync(path.join(V4, "data/stations.json"), "utf8"));
@@ -220,12 +220,56 @@ for (const [i0, i1] of wins) {
   }
   // Von Stützpunkt zu Stützpunkt übers Gleisnetz. Stützpunkte ohne Gleis daneben (z. B. auf dem Vorplatz hinter
   // dem Prellbock) werden übersprungen. Geht es vorwärts nicht weiter, darf der Zug dort wenden (Kopfbahnhof).
-  if (process.env.FAHRT_DEBUG) (await import(pathToFileURL(process.env.FAHRT_DEBUG))).default({ g, seg, sn, zones, W });
+  if (process.env.FAHRT_DEBUG) (await import(pathToFileURL(process.env.FAHRT_DEBUG))).default({ g, seg, sn, zones, W, route });
   // ka: Stützpunkt der Daten, bis zu dem geroutet ist; cur: Gleisknoten, auf dem der Zug gerade steht (null: daneben)
   // hist: Gleisknoten, über die der Zug seit dem letzten Sprung gefahren ist (für die Wende auf demselben Gleis)
+  // on[i]: Gleisknoten von out[wb + i] (-1: Punkt neben den Gleisen), über Sprünge hinweg
   let prev = null, ka = 0, cur = sn[0][0] ?? null, k = 1, hist = cur !== null ? [cur] : [];
+  const wb = out.length, on = [cur ?? -1];
   out.push(cur !== null ? g.nodes[cur] : seg[0]);
   const N = g.nodes, near = (u, p, r) => Math.hypot(N[u][0] - p[0], N[u][1] - p[1]) <= r;
+  const lenOf = (r) => { let L = 0; for (let i = 1; i < r.length; i++) L += Math.hypot(N[r[i]][0] - N[r[i - 1]][0], N[r[i]][1] - N[r[i - 1]][1]); return L; };
+  // Kopfbahnhof: Bahnsteiggleis so wählen, dass Einfahrt + Ausfahrt zusammen am kürzesten sind (das kürzeste
+  // Einfahrgleis hat oft keine Weiche zur Ausfahrt). Dafür ab gut 1 km vor dem Bahnhof neu routen. Prellböcke am
+  // Bahnhofspunkt (die Wende in den Daten liegt oft schon im Gleisvorfeld, Stuttgart).
+  const viaPlatform = (z, B, kk) => {
+    const hp = P.halte.map(W).reduce((a, p) => (Math.hypot(p[0] - z.pt[0], p[1] - z.pt[1]) < Math.hypot(a[0] - z.pt[0], a[1] - z.pt[1]) ? p : a));
+    const center = Math.hypot(hp[0] - z.pt[0], hp[1] - z.pt[1]) < 1.2 ? hp : z.pt;
+    // nur die Prellbockreihe am Bahnhof (nicht kurze Stumpfgleise im Vorfeld): bis 200 m weiter weg als der nächste
+    const cand = []; g.adj.forEach((ns, u) => { if (ns.size === 1 && near(u, center, 0.35)) cand.push([u, Math.hypot(N[u][0] - center[0], N[u][1] - center[1])]); });
+    if (!cand.length) return null;
+    const dmin = Math.min(...cand.map((c) => c[1])), ends = cand.filter((c) => c[1] <= dmin + 0.2).map((c) => c[0]);
+    const hl = (i) => Math.hypot(out[wb + i][0] - out[wb + i - 1][0], out[wb + i][1] - out[wb + i - 1][1]);
+    const solve = (backKm) => {
+      let i0 = on.length - 1, back = 0;
+      for (; i0 > 0 && (back < backKm || on[i0] < 0); i0--) back += hl(i0);
+      if (on[i0] < 0) return null;
+      const pv = i0 > 0 && on[i0 - 1] >= 0 && g.adj[on[i0]].has(on[i0 - 1]) ? on[i0 - 1] : null;
+      let best = null;
+      for (const e of ends) {
+        const rin = route(g, on[i0], new Set([e]), pv, back * 1.6 + 1.5);
+        if (!rin) continue;
+        const rout = route(g, e, B, null, Math.hypot(seg[kk][0] - N[e][0], seg[kk][1] - N[e][1]) * 2.5 + 0.8);
+        if (!rout) continue;
+        const len = lenOf(rin) + lenOf(rout), L = len + 3 * Math.hypot(N[e][0] - center[0], N[e][1] - center[1]); // Gleisende nah am Bahnhof bevorzugen
+        if (!best || L < best.L) best = { L, len, rin, rout, i0 };
+        if (best) best.minLen = Math.min(best.minLen ?? Infinity, len); // kürzester Weg überhaupt (für den Vergleich unten)
+      }
+      return best;
+    };
+    let best = solve(1.2);
+    // weiter zurück neu routen, wenn das deutlich kürzer ist: die Daten nehmen manchmal einen Umweg, den der Zug nicht
+    // fährt (Frankfurt: von Mannheim über die Ostseite statt über Stadion und Niederrad, wie in echt)
+    for (const b of [3, 5, 7]) {
+      const c = solve(b);
+      if (!c || !best || c.i0 >= best.i0) continue;
+      let had = best.minLen; for (let i = c.i0 + 1; i <= best.i0; i++) had += hl(i);
+      if (c.minLen < had * 0.93) { console.log("Abkürzung vor dem Kopfbahnhof:", had.toFixed(2), "→", c.minLen.toFixed(2), "km"); best = c; }
+    }
+    if (!best) return null;
+    out.length = wb + best.i0 + 1; on.length = best.i0 + 1; hist = [on[best.i0]];
+    return [...best.rin, ...best.rout.slice(1)];
+  };
   // Wende, wenn der kürzeste Weg mit Wende zu lang ist: bis zum Prellbock vorfahren, dann auf dem Einfahrgleis
   // zurück, bis eine Weiche zum Ziel abzweigt
   const reverseOut = (z, B, kk) => {
@@ -249,17 +293,17 @@ for (const [i0, i1] of wins) {
         if (!sn[kk].length) continue;
         const chord = Math.hypot(seg[kk][0] - seg[ka][0], seg[kk][1] - seg[ka][1]);
         const z = zones.find((z) => z.k0 > ka && z.k0 < kk), B = new Set(sn[kk]);
-        const r = route(g, cur, B, prev, chord * 2.5 + 0.8 + (z ? 1 : 0), z ? z.pt : null) || (z ? reverseOut(z, B, kk) : null) ||
+        const r = (z ? viaPlatform(z, B, kk) : null) || route(g, cur, B, prev, chord * 2.5 + 0.8 + (z ? 1 : 0), z ? z.pt : null) || (z ? reverseOut(z, B, kk) : null) ||
           (prev !== null && !z ? route(g, cur, B, null, chord * 2.5 + 0.8) : null);
         if (r && r.length > 1) {
           for (let i = 1; i < r.length; i++) out.push(N[r[i]]);
-          hist.push(...r.slice(1));
+          hist.push(...r.slice(1)); on.push(...r.slice(1));
           prev = r[r.length - 2]; cur = r[r.length - 1]; routed++; ka = kk; k = kk + 1; done = true;
           if (z) console.log("Wende bei", z.pt.map((v) => v.toFixed(2)).join(","), "über", r.length, "Knoten");
         }
       }
     }
-    if (!done) { cur = sn[k][0] ?? null; out.push(cur !== null ? N[cur] : seg[k]); prev = null; hist = cur !== null ? [cur] : []; ka = k; k++; fallback++; }
+    if (!done) { cur = sn[k][0] ?? null; out.push(cur !== null ? N[cur] : seg[k]); on.push(cur ?? -1); prev = null; hist = cur !== null ? [cur] : []; ka = k; k++; fallback++; }
   }
   last = i1 + 1;
 }
@@ -277,9 +321,34 @@ for (let i = 1; i < fin.length - 1; i++) {
   const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
   if ((ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1) < -0.6 && (!revs.length || cum[i] - revs[revs.length - 1] > 1)) revs.push(cum[i]);
 }
+// Mitte der Bahnsteige: Bahnsteigdächer (st 2) aus den Kacheln nahe am Bahnhofspunkt und direkt an der Strecke,
+// nach Fläche gewichtet. Der Bahnhofspunkt der Daten liegt oft am Empfangsgebäude oder daneben (Aachen: 185 m östlich
+// der Bahnsteighallen, der Zug hielt davor).
+function platformCenter(w) {
+  let sx = 0, sy = 0, sa = 0;
+  const near = fin.filter((p) => Math.abs(p[0] - w[0]) < 0.5 && Math.abs(p[1] - w[1]) < 0.5);
+  const dRoute = (q) => { let d = Infinity; for (let i = 1; i < near.length; i++) { const a = near[i - 1], b = near[i], vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / L)) : 0; d = Math.min(d, Math.hypot(a[0] + vx * t - q[0], a[1] + vy * t - q[1])); } return d; };
+  railsIn(w[0] - 0.4, w[1] - 0.4, w[0] + 0.4, w[1] + 0.4); // lädt die Kacheln in tileCache
+  for (const t of tileCache.values()) {
+    if (!t) continue;
+    const [lon0, lat0] = t.o, kx = 111320 * Math.cos(((lat0 + TY / 2) * Math.PI) / 180);
+    for (const rec of t.b) {
+      if (rec[6] !== 2) continue;
+      const r = rec[7], n = r.length / 2; let A = 0, cx = 0, cy = 0;
+      for (let i = 0; i < n; i++) { const k = (i + 1) % n, c = r[2 * i] * r[2 * k + 1] - r[2 * k] * r[2 * i + 1]; A += c; cx += (r[2 * i] + r[2 * k]) * c; cy += (r[2 * i + 1] + r[2 * k + 1]) * c; }
+      if (Math.abs(A / 2) < 300) continue;
+      const q = [(lon0 + cx / (3 * A) / kx) * K * COS0, (lat0 + cy / (3 * A) / 111320) * K];
+      if (Math.hypot(q[0] - w[0], q[1] - w[1]) > 0.35 || dRoute(q) > 0.05) continue;
+      sx += q[0] * Math.abs(A); sy += q[1] * Math.abs(A); sa += Math.abs(A);
+    }
+  }
+  return sa ? [sx / sa, sy / sa] : w;
+}
 let si = 0;
 const stops = P.halte.map((name, j, arr) => {
-  const w = W(name);
+  const w = j > 0 && j < arr.length - 1 ? platformCenter(W(name)) : W(name);
+  const moved = Math.round(Math.hypot(w[0] - W(name)[0], w[1] - W(name)[1]) * 1000);
+  if (moved > 30) console.log(`  ${name}: Bahnsteigmitte ${moved} m neben dem Bahnhofspunkt`);
   let bs = 0, bd = Infinity;
   for (let i = si + 1; i < fin.length; i++) {
     const a = fin[i - 1], b = fin[i], vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy;
