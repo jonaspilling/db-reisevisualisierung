@@ -1,7 +1,7 @@
 // Konzept A "Rate mal": du schätzt, danach kommt die echte Zahl mit Geschichte.
 import { init, nf, hm, short } from "./k-common.js";
 
-const data = await init(1);
+const data = await init(-1);
 const { trips, stations, totalKm, totalMin } = data;
 const app = document.getElementById("app");
 

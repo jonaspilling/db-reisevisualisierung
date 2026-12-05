@@ -1,7 +1,7 @@
 // Konzept C "Fahrkarten": jede Fahrt ist eine Fahrkarte. Stapel zum Durchblättern, Raster, Rangliste mit Balken.
 import { init, nf, hm, short, dateLabel } from "./k-common.js";
 
-const data = await init(3);
+const data = await init(-1);
 const { trips } = data;
 const app = document.getElementById("app");
 app.innerHTML = `<div class="tk-head"><div><p class="kicker">Konzept C</p><h1>16 Fahrten,<br>16 Fahrkarten.</h1></div>

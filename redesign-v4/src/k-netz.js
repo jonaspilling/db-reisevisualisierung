@@ -1,7 +1,7 @@
 // Konzept B "Das Netz": Bahnhöfe als Knoten, Verbindungen als Fäden. Ziehbar, drei Anordnungen, Zeitregler.
 import { init, nf, hm, short, dateLabel } from "./k-common.js";
 
-const data = await init(2);
+const data = await init(-1);
 const { trips, stations } = data;
 const app = document.getElementById("app");
 app.innerHTML = `<section class="nz-stage" id="stage"><canvas id="cv"></canvas>
