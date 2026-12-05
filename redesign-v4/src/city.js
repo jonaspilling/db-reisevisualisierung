@@ -79,7 +79,7 @@ function simplifyRing(p, tol) {
 }
 
 // ---------- ein Gebäude als Netz ----------
-function buildMesh(rec, toW) {
+export function buildMesh(rec, toW) {
   let [h, mh, rs, rh, rd, across, st, outer, holes] = rec;
   outer = simplifyRing(outer, rs === 5 ? 0.35 : 0.6);
   holes = (holes || []).map((r) => simplifyRing(r, 0.6));
@@ -279,7 +279,7 @@ function buildMesh(rec, toW) {
 
 // Höhen korrigieren: Bahnhofsgebäude, die in OSM ohne (oder mit unplausibler) Höhe erfasst sind,
 // bekommen eine realistische Höhe; dazu gezielte Werte je Bahnhof (boost: Kreis in lokalen Metern + Höhe)
-function fixHeight(rec, opts) {
+export function fixHeight(rec, opts) {
   const boost = opts.boost;
   rec.rise = opts.rise;
   const o = rec[7], n = o.length / 2;

@@ -3,6 +3,7 @@
 // aus den OSM-Daten, als Punktraster), eine Fahrt lässt den ICE von Bahnhof zu Bahnhof fahren.
 import { Halftone } from "./halftone.js";
 import { loadCity, stationCluster } from "./city.js";
+import { createCorridor } from "./corridor.js";
 import { nice, nf, hm, proj } from "./data.js";
 import { buildICE, CAR, GAP } from "./train.js";
 import { storyFor } from "./stories.js";
@@ -272,7 +273,23 @@ export function createMap(data, el) {
   function polyPathS(b, f, X, Y) { const ix = f.i; b.beginPath(); b.moveTo(X[ix[0]], Y[ix[0]]); for (let k = 1; k < ix.length; k++) b.lineTo(X[ix[k]], Y[ix[k]]); b.closePath(); }
   // Abstand jedes Hauses zu den Gleisen meiner Fahrten (Meter): entlang der Strecke, wo Zug und Kamera
   // ein- und ausfahren, stehen die Häuser schon, bevor der Rest der Stadt da ist
-  const CORR_M = 120, CORR_MAX = 1800;
+  const CORR_M = 120, CORR_MAX = 1800, CORR_RIDE = LOW ? 170 : 250;
+  // Umgebung entlang der Strecke (data/route): jenseits der Stadtdaten (1,4 km um den Bahnhof) stehen bei Ab- und
+  // Ankunft die Häuser neben den Gleisen, solange die Kamera unten beim Zug ist. Gebaut wird im Leerlauf.
+  const withCity = [...stations.values()].filter((s) => SPOT[s.key]);
+  const route = createCorridor({
+    budget: LOW ? 3 : 5,
+    onGrow: () => { if (ride || mode === "station") need(); },
+    // innerhalb der Stadtdaten (1,4 km um den Bahnhof) gar nicht erst bauen: dort stehen die Häuser der Stadt
+    skip: (x, y) => withCity.some((s) => { const [bx, by] = base(s); return ((x - bx) / s.kx) ** 2 + (y - by) ** 2 < 1.35 * 1.35; }),
+  });
+  function wantRoute(t) {
+    const pts = [], L = t.len, E = Math.min(3.4, L / 2);
+    for (let s = 0; s <= E; s += 0.4) pts.push(posAt(t, s), posAt(t, L - s));
+    route.keep(route.keysFor(pts));
+    route.focus(...t.from.w);
+    route.want(pts);
+  }
   // Gleise aller meiner Fahrten durch diesen Bahnhof, in Metern um den Bahnhof (für city.js)
   function trackSegs(s) {
     const w = base(s), kx = s.kx, out = [];
@@ -290,15 +307,28 @@ export function createMap(data, el) {
     const c = s.city;
     b.globalAlpha = alpha;
     b.lineCap = "round";
-    const rl = (c.rr ?? Infinity) + 150; // Straßen und Gleise nur so weit wie die sichtbare Stadt
+    const riding = !!ride && !departing;
+    // Straßen und Gleise der Stadt nur so weit wie die sichtbare Stadt (alle kosten zu viel Zeit pro Bild)
+    const rl = (c.rr ?? Infinity) + 150;
+    // Streckenkacheln nur außerhalb der Stadtdaten (dort fehlt sonst alles)
+    const ext = riding || (mode === "station" && !seq && !fly && c.rr === Infinity) ? route.ready() : null; // am Bahnhof erst, wenn die Stadt fertig gewachsen ist
+    const [bx, by] = base(s), R = (c.r || 1400) / 1000 - 0.02, kx = s.kx;
+    const outside = (x, y) => ((x - bx) / kx) ** 2 + (y - by) ** 2 > R * R;
+    const farLine = (g) => { const m = (g.length >> 2) << 1; return outside(g[m], g[m + 1]); };
+    const rv = Math.min(1.7, 0.9 + cam.dist * 2.5); // so weit um die Kamera lohnt es sich (gedeckelt: steigt die Kamera, wären es Tausende)
+    const nearT = (t) => t.mid && Math.hypot(t.mid[0] - cam.tx, t.mid[1] - cam.ty) < rv + 2.7;
+    const extT = ext ? ext.filter(nearT) : [];
     b.strokeStyle = gray(0.16); b.lineWidth = 6; b.beginPath();
     for (const l of c.road) if (l.cls >= 2 && l.gd < rl) pathLine(b, l.g);
+    for (const t of extT) for (const l of t.r) if (l.cls >= 2 && farLine(l.g)) pathLine(b, l.g);
     b.stroke();
     b.lineWidth = 3; b.beginPath();
     for (const l of c.road) if (l.cls < 2 && l.gd < rl) pathLine(b, l.g);
+    for (const t of extT) for (const l of t.r) if (l.cls < 2 && farLine(l.g)) pathLine(b, l.g);
     b.stroke();
     b.strokeStyle = gray(0.42); b.lineWidth = 1.6; b.beginPath();
     for (const l of c.rail) if (l.gd < rl) pathLine(b, l.g);
+    for (const t of extT) for (const g of t.rl) if (farLine(g)) pathLine(b, g);
     b.stroke();
     // Schein unter deinen Strecken (die scharfe Linie liegt in der oberen Ebene)
     b.strokeStyle = gray(0.5); b.lineWidth = 34; b.beginPath();
@@ -308,7 +338,7 @@ export function createMap(data, el) {
     const list = [];
     const rr = c.rr ?? Infinity;
     for (const bd of c.buildings) {
-      const onTrack = bd.td < CORR_M && bd.gd < CORR_MAX;
+      const onTrack = bd.td < (riding ? CORR_RIDE : CORR_M) && bd.gd < CORR_MAX;
       if (bd.gd > rr && !onTrack) continue;
       const cc = cs(bd.c[0], bd.c[1], bd.c[2]);
       if (cc[2] < NEAR) continue;
@@ -317,6 +347,16 @@ export function createMap(data, el) {
       // Häuser am Rand des Aufbaus wachsen aus dem Boden
       const rise = rr === Infinity || bd.station || onTrack ? 1 : Math.min(1, (rr - bd.gd) / RISE_M);
       list.push([bd, groundDist(bd), rise * rise * (3 - 2 * rise)]);
+    }
+    const minPr = LOW ? 4 : cityMoving ? 3 : 1.5;
+    for (const t of extT) for (const bd of t.b) {
+      const dx = bd.c[0] - cam.tx, dy = bd.c[1] - cam.ty;
+      if (dx * dx + dy * dy > rv * rv || !outside(bd.c[0], bd.c[1])) continue;
+      const cc = cs(bd.c[0], bd.c[1], bd.c[2]);
+      if (cc[2] < NEAR) continue;
+      const X = sx(cc), Y = sy(cc), pr = ((bd.rad + bd.h) * FOC) / cc[2];
+      if (X + pr < 0 || X - pr > W || Y + pr < 0 || Y - pr > H || pr < minPr) continue;
+      list.push([bd, groundDist(bd), 1]);
     }
     list.sort((p, q) => q[1] - p[1]);
     const roofs = [];
@@ -580,7 +620,7 @@ export function createMap(data, el) {
   const CITY_FULL = 1250, RISE_M = 200, RISE_V = 170, RISE_STEP = 30;
   // Kamerafahrt zum Bahnhof (ohne Zug): nur der Bahnhof, danach wächst alles von dort aus
   const flyIn = () => (mode === "go" || mode === "enter") && !ride;
-  const cityTarget = () => (cityMoving ? (departing ? (LOW ? 450 : 700) : flyIn() ? 90 : LOW ? 240 : 320) : CITY_FULL + RISE_M);
+  const cityTarget = () => (cityMoving ? (departing ? (LOW ? 450 : 700) : flyIn() ? 90 : LOW ? 280 : 400) : CITY_FULL + RISE_M);
   // Maske in Form der Bahnhofsschrift: jedes Wort an seiner Stelle nachgezeichnet, mit dickem Rand (Abstand zu den
   // Buchstaben), in Zellauflösung. Nur neu, wenn sich Lage, Text oder Raster ändern.
   const maskCv = document.createElement("canvas"), maskCtx = maskCv.getContext("2d", { willReadFrequently: true });
@@ -681,7 +721,8 @@ export function createMap(data, el) {
     ht.setCell(cellFor(cam.dist));
     if (ca < 1) projectSegs();
     const P = introP();
-    const key = [cam.tx, cam.ty, cam.tz, cam.dist, cam.pitch, cam.bearing].map((v) => v.toFixed(6)).join() + `|${ca.toFixed(3)}|${[...hoverSet]}|${hoverStation && hoverStation.key}|${focusK.toFixed(3)}|${P.toFixed(4)}|${borderP().toFixed(4)}|${ride && ride.s.toFixed(5)}|${W}x${H}|${ht.cell}|${ox.toFixed(1)}|${hy.toFixed(1)}|${city ? Math.round(city.city.rr === Infinity ? 9999 : city.city.rr) + ":" + (city.city.complete ? "c" : city.city.buildings.length >> 9) : 0}|${holes ? holes.key : ""}`;
+    const key = [cam.tx, cam.ty, cam.tz, cam.dist, cam.pitch, cam.bearing].map((v) => v.toFixed(6)).join() + `|${ca.toFixed(3)}|${[...hoverSet]}|${hoverStation && hoverStation.key}|${focusK.toFixed(3)}|${P.toFixed(4)}|${borderP().toFixed(4)}|${ride && ride.s.toFixed(5)}|${W}x${H}|${ht.cell}|${ox.toFixed(1)}|${hy.toFixed(1)}|${city ? Math.round(city.city.rr === Infinity ? 9999 : city.city.rr) + ":" + (city.city.complete ? "c" : city.city.buildings.length >> 9) + ":" + route.version : 0}|${holes ? holes.key : ""}`;
+    if (ride) route.focus(cam.tx, cam.ty);
     const sh = shimmer ? [Math.sin(t * 0.8) * 0.35, Math.cos(t * 0.6) * 0.35 + (mode === "station" ? Math.sin(t * 0.45) * 0.4 : 0)] : [0, 0];
     ht.render((b) => { if (ca < 1) drawOverview(b, 1 - ca); if (city) drawCity(b, city, ca); }, key, {
       // kein zusätzliches Rauschen beim Laden: es lag nur im Bereich des Rasters (wie ein Kasten um die Karte)
@@ -842,6 +883,7 @@ export function createMap(data, el) {
     caption(tripCap(t));
     keepSet = new Set([t.from, t.to]);
     trimCities();
+    wantRoute(t); // Umgebung an Ab- und Ankunft lädt schon während der Blende
     if (covering) await covering;
     if (my !== epoch) return;
     // der Bildschirm ist jetzt schwarz: Oberfläche umschalten und die Karte ohne Gleiten an den neuen Platz setzen
