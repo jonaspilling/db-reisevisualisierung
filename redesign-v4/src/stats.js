@@ -6,6 +6,7 @@
 // 5. CO₂: dieselben Strecken mit Auto oder Flugzeug (Durchschnittswerte Umweltbundesamt)
 import { nice, nf, hm, COS0, proj } from "./data.js";
 import { storyFor, TAG_ORDER } from "./stories.js";
+import { attachSparkle } from "./sparkle.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -191,6 +192,8 @@ export function createStats(data, root, { onStation, onTrip }) {
   </section>`;
 
   const $ = (s) => root.querySelector(s);
+  // Glitzer im Halbton-Look hinter Einstieg, Erzählseiten und Schluss
+  root.querySelectorAll(".st-inter, .st-hero, .st-end").forEach((sec) => attachSparkle(sec));
   const tip = document.getElementById("tip");
   const showTip = (e, html) => { tip.hidden = false; tip.innerHTML = html; tip.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 14}px)`; };
   const hideTip = () => (tip.hidden = true);

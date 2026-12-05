@@ -251,3 +251,7 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
 .in-text.in { opacity: 1; transform: none; }
 .in-text .g { color: var(--ink-g); }
 @media (prefers-reduced-motion: reduce) { .in-text { opacity: 1 !important; transform: none !important; transition: none !important; } }
+
+/* Glitzer (Halbton) */
+.sparkle { position: absolute; top: 0; left: 50%; width: 100vw; margin-left: -50vw; pointer-events: none; z-index: 0; }
+.has-sparkle > *:not(.sparkle) { position: relative; z-index: 1; }
