@@ -244,3 +244,10 @@ body.dark-top[data-tab="stats"] .tabs button:not(.on) { color: #aaa; }
 .wr .nm { font: 500 15px var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--soft); stroke-width: 4px; stroke-linejoin: round; }
 @media (max-width: 800px) { .why-it { grid-template-columns: 1fr; } .why-it:nth-child(even) .why-t { order: 0; } }
 @media (prefers-reduced-motion: reduce) { .why-it { opacity: 1 !important; transform: none !important; transition: none !important; } .wr .rt { stroke-dashoffset: 0 !important; } }
+
+/* Erzählseiten zwischen den Abschnitten */
+.st-inter { min-height: 62vh; min-height: 62svh; display: flex; align-items: center; padding-top: 4rem; padding-bottom: 4rem; }
+.in-text { max-width: 62rem; margin: 0 auto; width: 100%; font-size: clamp(2rem, 5vw, 4.6rem); font-weight: 500; line-height: 1.04; letter-spacing: -0.055em; text-wrap: balance; opacity: 0; transform: translateY(22px); transition: opacity 800ms, transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.in-text.in { opacity: 1; transform: none; }
+.in-text .g { color: var(--ink-g); }
+@media (prefers-reduced-motion: reduce) { .in-text { opacity: 1 !important; transform: none !important; transition: none !important; } }

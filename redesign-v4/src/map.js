@@ -1191,11 +1191,18 @@ export function createMap(data, el) {
     maskUntil = performance.now() + 1400; // so lange läuft die Einblendung der Überschrift
     el.root.classList.add("station");
     // Fahrten am Bahnhof: Pfeil zeigt die Richtung (→ weg von hier, ← hierher), darunter Zeit, Datum, Zug und Strecke
+    // Symbole: Pfeil weg vom Bahnhofsbalken (Abfahrt), Pfeil hin zum Balken (Ankunft), Pfeil quer durch den Balken (Durchfahrt)
+    const SV = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    const ICON = {
+      ab: SV('<path d="M4.5 5v14"/><path d="M9 12h11"/><path d="m16 8 4 4-4 4"/>'),
+      an: SV('<path d="M19.5 5v14"/><path d="M4 12h11"/><path d="m11 8 4 4-4 4"/>'),
+      thru: SV('<path d="M12 4v16"/><path d="M3 12h18" stroke-dasharray="3 3.2"/><path d="m17 8 4 4-4 4"/>'),
+    };
     const row = (t, kind) => {
       const st = storyFor(t), d6 = t.p.datum.slice(0, 6);
-      const arrow = kind === "ab" ? "→" : kind === "an" ? "←" : "↗";
+      const arrow = ICON[kind];
       const title = kind === "ab" ? t.to.name : kind === "an" ? t.from.name : `${short(t.from.key)} → ${short(t.to.key)}`;
-      const kick = kind === "ab" ? `Abfahrt ${t.p.abfahrt} Uhr · ${d6}` : kind === "an" ? `Ankunft ${t.p.ankunft} Uhr · ${d6}` : `Durchfahrt · ${d6}`;
+      const kick = kind === "ab" ? `Abfahrt ${t.p.abfahrt} Uhr · ${d6}` : kind === "an" ? `Ankunft ${t.p.ankunft} Uhr · ${d6}` : `Zwischenhalt · ${d6}`;
       return `<button type="button" class="b-row ${kind}" data-trip="${t.no}" aria-label="${kick}: ${title}, mitfahren">
         <span class="b-arrow" aria-hidden="true">${arrow}</span>
         <span class="b-main"><span class="b-kick">${kick}</span><span class="b-dest">${title}</span><span class="b-sub">${st ? `<b>${st.tag}</b>` : ""}${nf(t.km)} km · ${hm(t.minutes)} · ${t.p.zuege.split(",")[0]}</span></span>
@@ -1206,9 +1213,9 @@ export function createMap(data, el) {
       <div class="c-top"><button type="button" class="pill dark" id="c-back">← Karte</button></div>
       <p class="b-hint"><span class="d-only">Klick auf eine Fahrt: noch einmal mitfahren</span><span class="m-only">Tipp auf eine Fahrt: noch einmal mitfahren</span></p>
       <div class="board">
-        ${sec("→", "Abfahrten", "wohin ich von hier gefahren bin", starts, "ab")}
-        ${sec("←", "Ankünfte", "woher ich hierher gekommen bin", ends, "an")}
-        ${sec("↗", "Durchfahrten", "hier nur vorbeigekommen", thru, "thru")}
+        ${sec(ICON.ab, "Abfahrten", "wohin ich von hier gefahren bin", starts, "ab")}
+        ${sec(ICON.an, "Ankünfte", "woher ich hierher gekommen bin", ends, "an")}
+        ${sec(ICON.thru, "Durchfahrten", "Fahrten, die hier nur gehalten haben, ohne dass ich ein- oder ausgestiegen bin", thru, "thru")}
       </div>`;
     el.card.querySelector("#c-back").addEventListener("click", () => leaveStation());
     el.card.querySelectorAll("[data-trip]").forEach((b) => {

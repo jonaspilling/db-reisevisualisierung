@@ -112,7 +112,8 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .b-hint { margin: 0 0 0.9rem; font: 0.62rem/1.5 var(--mono); text-transform: uppercase; color: var(--ink-2); }
 .b-title { margin: 1.1rem 0 0.45rem; padding-top: 0.7rem; border-top: 1px solid var(--ink); font-size: 0.95rem; font-weight: 600; letter-spacing: -0.02em; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.5rem; }
 .b-title:first-of-type { margin-top: 0; border-top: 0; padding-top: 0; }
-.b-title i { font-style: normal; font-size: 1.15rem; }
+.b-title i { display: inline-grid; place-items: center; align-self: center; font-style: normal; }
+.b-arrow svg { display: block; }
 .b-title small { font: 0.58rem var(--mono); text-transform: uppercase; color: var(--ink-2); font-weight: 400; }
 .b-row {
   display: grid; grid-template-columns: 2.3rem 1fr auto; grid-template-areas: "arrow main go"; align-items: center; column-gap: 0.7rem;

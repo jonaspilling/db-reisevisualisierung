@@ -75,6 +75,9 @@ export function createStats(data, root, { onStation, onTrip }) {
     ["Längste Fahrt", `${nf(longest.km)} km`],
   ];
   const boardHtml = ROWS.map(([l, v]) => `<div class="bd-row"><span class="bd-l mono">${l}</span><span class="bd-v" aria-label="${v}">${[...v].map(() => "<i></i>").join("")}</span></div>`).join("");
+  // Erzähltexte zwischen den Abschnitten (mit den echten Zahlen)
+  const storied = trips.filter((t) => storyFor(t)), storyKm = storied.reduce((a, t) => a + t.km, 0);
+  const inter = (txt) => `<section class="st-sec st-inter"><p class="in-text">${txt}</p></section>`;
   root.innerHTML = `
   <section class="st-sec st-hero">
     <p class="k mono">Langstrecken-Zugfahrten 2026</p>
@@ -84,10 +87,12 @@ export function createStats(data, root, { onStation, onTrip }) {
     <p class="st-hint mono">Scrollen: das Jahr abspielen <i>↓</i></p>
   </section>
 
+  ${inter(`Fangen wir vorn an: am ${dateLong(trips[0])}, mit der ersten von ${N} Fahrten. Danach geht es Fahrt für Fahrt durchs Jahr.`)}
+
   <section class="st-sec st-year dark" id="st-year" data-dark>
     <div class="sy-stage">
       <div class="sy-text">
-        <p class="k mono">Kapitel 1 · Das Jahr im Zeitraffer</p>
+        <p class="k mono">Das Jahr im Zeitraffer</p>
         <p class="sy-date" id="sy-date">${dateLong(trips[0])}</p>
         <p class="sy-route" id="sy-route">&nbsp;</p>
         <p class="sy-sub mono" id="sy-sub">&nbsp;</p>
@@ -107,18 +112,22 @@ export function createStats(data, root, { onStation, onTrip }) {
     </div>
   </section>
 
+  ${inter(`Fast jede Fahrt hat einen Grund. <span class="g">${storied.length} von ${N} gehören zu vier Anlässen, das sind ${nf((storyKm / totalKm) * 100)} % aller meiner Kilometer.</span>`)}
+
   <section class="st-sec st-why">
     <div class="st-wrap">
-      <p class="k mono">Kapitel 2 · Warum ich unterwegs war</p>
+      <p class="k mono">Warum ich unterwegs war</p>
       <h2 class="st-h">Vier Anlässe,<br><span class="g">ein Jahr auf Schienen.</span></h2>
       <div class="why" id="why"></div>
     </div>
   </section>
 
+  ${inter(`Wie viel ist das jetzt alles? <span class="g">Zählen wir zusammen.</span>`)}
+
   <section class="st-sec st-board dark" id="st-story" data-dark>
     <div class="bd-stage">
       <div class="st-wrap">
-        <p class="k mono">Kapitel 3 · Alles zusammengezählt</p>
+        <p class="k mono">Alles zusammengezählt</p>
         <div class="bd-list" id="bd-list">${boardHtml}</div>
       </div>
     </div>
@@ -126,7 +135,7 @@ export function createStats(data, root, { onStation, onTrip }) {
 
   <section class="st-sec st-sum">
     <div class="st-wrap">
-      <p class="k mono">Kapitel 3 · Und in Grafiken</p>
+      <p class="k mono">Und im Detail</p>
       <div class="charts">
         <figure class="chart wide"><figcaption><b>Kilometer übers Jahr</b><span class="mono" id="cap-cum">jede Stufe ist eine Fahrt</span></figcaption><div id="c-cum"></div></figure>
         <figure class="chart"><figcaption><b>Mein Tag auf der Uhr</b><span class="mono" id="cap-day">jeder Bogen ist eine Fahrt, von Abfahrt bis Ankunft</span></figcaption><div id="c-day"></div></figure>
@@ -136,10 +145,12 @@ export function createStats(data, root, { onStation, onTrip }) {
     </div>
   </section>
 
+  ${inter(`${nf(totalKm)} Kilometer kann sich keiner vorstellen. <span class="g">Rechnen wir sie um.</span>`)}
+
   <section class="st-sec st-conv" id="st-conv">
     <div class="sc-stage">
       <div class="st-wrap">
-        <p class="k mono">Kapitel 4 · Umgerechnet</p>
+        <p class="k mono">Umgerechnet</p>
         <div class="sc-cols">
           <div>
             <h2 class="st-h2"><b id="cv-h">0</b> Stunden<br><span class="g">im Zug sind …</span></h2>
@@ -155,16 +166,18 @@ export function createStats(data, root, { onStation, onTrip }) {
       <canvas id="cv-map" aria-label="Globus: meine Kilometer als gerade Linie von Frankfurt in Richtung New York"></canvas>
       <aside class="gl-card" id="gl-card" aria-live="polite"></aside>
       <div class="gl-text">
-        <p class="k mono">Kapitel 5 · Gerade Linie</p>
+        <p class="k mono">Eine gerade Linie</p>
         <h2 class="st-h2"><b id="cv-km">0</b> km<br><span class="g">von Frankfurt Richtung New York.</span></h2>
         <p class="mono sc-note" id="gl-note">Das sind ${nf((totalKm / 40075) * 100)} % des Erdumfangs und ${nf((totalKm / 384400) * 100, 1)} % des Wegs zum Mond.</p>
       </div>
     </div>
   </section>
 
+  ${inter(`Bleibt die Frage nach dem Klima. <span class="g">Wie viel hätten dieselben Strecken mit Auto oder Flugzeug verbraucht?</span>`)}
+
   <section class="st-sec st-co2 dark" data-dark>
     <div class="st-wrap">
-      <p class="k mono">Kapitel 6 · Und das Klima?</p>
+      <p class="k mono">Und das Klima?</p>
       <h2 class="st-h2">Dieselben ${nf(totalKm)} km<br><span class="g">mit drei Verkehrsmitteln.</span></h2>
       <div class="co-rows" id="co-rows"></div>
       <p class="co-sum" id="co-sum"></p>
@@ -173,7 +186,7 @@ export function createStats(data, root, { onStation, onTrip }) {
   </section>
 
   <section class="st-sec st-end">
-    <h2 class="st-h">Genug Zahlen.<br><span class="g">Ab auf die Karte.</span></h2>
+    <h2 class="st-h">${N} Fahrten, vier Gründe.<br><span class="g">Fahr sie selbst nach: auf der Karte.</span></h2>
     <button type="button" class="pill dark go" id="s-to-map">Zur Karte →</button>
   </section>`;
 
@@ -796,7 +809,7 @@ const whyEl = $("#why");
     if (e.target.id === "f-race") raceStart();
     io.unobserve(e.target);
   }), { root, threshold: 0.25 });
-  root.querySelectorAll(".st-hero, .chart, .co-rows, .st-end").forEach((x) => io.observe(x));
+  root.querySelectorAll(".st-hero, .chart, .co-rows, .st-end, .in-text").forEach((x) => io.observe(x));
 
   renderWhy();
 
