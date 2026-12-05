@@ -330,7 +330,7 @@ export async function loadCity(key, w, kx, opts = {}, onGrow) {
   const d = await r.json();
   const toW = (x, y) => [w[0] + (x / 1000) * kx, w[1] + y / 1000];
   // Abstand zum nächsten Gleis meiner Fahrten: Häuser entlang der Ein- und Ausfahrt werden mit dem Kern gebaut
-  const S = opts.track || [], [CM, CX] = opts.corr || [0, 0];
+  const S = opts.track || [], [CM, CX] = opts.corr || [0, 0], [OX, OY] = opts.origin || [0, 0];
   const trackD = (px, py) => {
     let best = Infinity;
     for (let i = 0; i < S.length; i += 4) {
@@ -341,7 +341,7 @@ export async function loadCity(key, w, kx, opts = {}, onGrow) {
     return Math.sqrt(best);
   };
   const recs = d.b.filter((rec) => rec[0] > 2 && rec[7].length >= 6).map((rec) => {
-    const gd = Math.hypot(rec[7][0], rec[7][1]);
+    const gd = Math.hypot(rec[7][0] - OX, rec[7][1] - OY);
     const td = gd < CX ? trackD(rec[7][0], rec[7][1]) : Infinity;
     return [gd, rec, td, td < CM + 30 ? 0 : gd];
   }).sort((a, b) => a[3] - b[3]);
@@ -366,7 +366,7 @@ export async function loadCity(key, w, kx, opts = {}, onGrow) {
       for (let i = 0; i < m; i++) {
         const x = l[off + 2 * i], y = l[off + 2 * i + 1], [X, Y] = toW(x, y);
         g[2 * i] = X; g[2 * i + 1] = Y;
-        gd = Math.min(gd, Math.hypot(x, y));
+        gd = Math.min(gd, Math.hypot(x - OX, y - OY));
       }
       return { g, cls: off ? l[0] : 0, gd };
     });

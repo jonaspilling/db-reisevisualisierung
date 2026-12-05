@@ -87,7 +87,7 @@ export function createMap(data, el) {
     o.tx = a.tx + (b.tx - a.tx) * wgt; o.ty = a.ty + (b.ty - a.ty) * wgt;
     o.tz = a.tz + (b.tz - a.tz) * e; o.pitch = a.pitch + (b.pitch - a.pitch) * e;
     let db = b.bearing - a.bearing; db = Math.atan2(Math.sin(db), Math.cos(db));
-    o.bearing = a.bearing + db * e;
+    o.bearing = a.bearing + db * (k * k * (3 - 2 * k)); // sanfter als der Rest: Drehungen nicht schlagartig
     return o;
   }
 
@@ -780,10 +780,25 @@ export function createMap(data, el) {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
   }
-  function followView(t, s) {
-    const p = posAt(t, s - 0.07), [tx2, ty2] = dirAt(t, s - 0.07);
+  const wrapA = (d) => Math.atan2(Math.sin(d), Math.cos(d));
+  // Richtung der Strecke über ±0,6 km gemittelt (enge Kurven, z. B. vor Köln, drehen die Kamera nicht mehr ruckartig)
+  function dirWin(t, s, a, b) {
+    const p = posAt(t, s - a), q = posAt(t, s + b), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    return [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+  }
+  let headSm = null; // geglätteter Kurs der Verfolgerkamera
+  function followView(t, s, smooth = false) {
+    const p = posAt(t, s - 0.07), [tx2, ty2] = dirWin(t, Math.min(s, t.len - 0.9) - 0.07, 0.9, 0.9); // Kurs vor dem Bahnhofsende festhalten: kein Schwenk in den letzten Kurven
     const dx = -ty2 * 0.8 + tx2 * 0.6, dy = tx2 * 0.8 + ty2 * 0.6, l = Math.hypot(dx, dy);
-    return { tx: p[0], ty: p[1], tz: 0.003, dist: 0.17, pitch: 1.08, bearing: Math.atan2(-dx / l, -dy / l) };
+    let b = Math.atan2(-dx / l, -dy / l);
+    if (smooth) {
+      // zusätzlich zeitlich glätten, damit der Kurs gleitet statt zu springen
+      const now = performance.now();
+      if (headSm && headSm.t === t && now - headSm.at < 300) {
+        if (now > headSm.at) { b = headSm.b + wrapA(b - headSm.b) * (1 - Math.exp(-(now - headSm.at) / 750)); headSm = { t, b, at: now }; } else b = headSm.b;
+      } else headSm = { t, b, at: now };
+    }
+    return { tx: p[0], ty: p[1], tz: 0.003, dist: 0.17, pitch: 1.08, bearing: b };
   }
   let seq = null, epoch = 0;
   const run = (steps) => new Promise((res) => { const my = epoch; seq = { steps, t0: performance.now(), done: () => res(my === epoch) }; need(); });
@@ -818,6 +833,7 @@ export function createMap(data, el) {
     clearRoute();
     setHover([]);
     const my = epoch;
+    headSm = null;
     // Übergang aus der Karte: gewählte Zeile bzw. Strecke wächst zur schwarzen Fläche. Bis sie den Bildschirm
     // füllt, bleiben Karte, Überschrift und Fahrtenliste unverändert stehen.
     const covering = covered ? Promise.resolve() : !fromStation ? cover(t, fromEl) : null;
@@ -854,21 +870,23 @@ export function createMap(data, el) {
     if (covering) uncover();
     const near = { ...c0, dist: c0.dist * 0.88 };
     let carded = !depart;
+    // Dauer der Zoom-Schritte wächst mit der Drehung (Kurs der Strecke gegen Nordansicht), damit schnelle Kurven nicht schlagartig drehen
+    const A3 = Math.abs(wrapA(followView(t, s1).bearing - fr.bearing)), A5 = Math.abs(wrapA(followView(t, sC).bearing - fr.bearing));
     const steps = [
       ...(depart ? [{ dur: 2900, dyn: (k) => {
         if (k > 0.86 && !carded) { carded = true; endDepart(); showRideCard(t); }
         return tween(c0, near, k); // langsam ein Stück näher heran
       } }] : []),
-      { dur: fromStation ? 1400 : depart ? 1900 : 200, dyn: (k) => tween(depart ? near : c0, followView(t, s0), k) },
-      { dur: 2600, dyn: (k) => { const s = s0 + 0.57 * k ** 2.4; at(s); return followView(t, s); } },
-      { dur: 2800, dyn: (k) => { const s = s1 + (s2 - s1) * k; at(s); return tween(followView(t, s), fr, k ** 1.6); } },
+      { dur: (fromStation ? 1400 : depart ? 1900 : 200) + (fromStation || depart ? (1300 * Math.abs(wrapA(followView(t, s0).bearing - (depart ? near : c0).bearing))) / Math.PI : 0), dyn: (k) => tween(depart ? near : c0, followView(t, s0), k) },
+      { dur: 2600, dyn: (k) => { const s = s0 + 0.57 * k ** 2.4; at(s); return followView(t, s, true); } },
+      { dur: 2800 + (1600 * A3) / Math.PI, dyn: (k) => { const s = s1 + (s2 - s1) * k; at(s); return tween(followView(t, s, true), fr, k ** 1.6); } },
       { dur: clamp(1400 + t.km * 3.3, 1800, 4500), dyn: (k) => { at(s2 + (sB - s2) * k); return fr; } },
-      { dur: 2800, dyn: (k) => { const s = sB + (sC - sB) * k; at(s); return tween(fr, followView(t, s), 1 - (1 - k) ** 1.6); } },
-      { dur: 2600, dyn: (k) => { const s = sC + 0.57 * (1 - (1 - k) ** 2.4); at(s); return followView(t, s); } },
+      { dur: 2800 + (1600 * A5) / Math.PI, dyn: (k) => { const s = sB + (sC - sB) * k; at(s); return tween(fr, followView(t, s, true), 1 - (1 - k) ** 1.6); } },
+      { dur: 2600, dyn: (k) => { const s = sC + 0.57 * (1 - (1 - k) ** 2.4); at(s); return followView(t, s, true); } },
     ];
     if (!(await run(steps))) return;
     const c1 = { ...cam };
-    if (!(await run([{ dur: 1500, dyn: (k) => tween(c1, stationView(t.to), k) }]))) return;
+    if (!(await run([{ dur: 1500 + (1500 * Math.abs(wrapA(stationView(t.to).bearing - c1.bearing))) / Math.PI, dyn: (k) => tween(c1, stationView(t.to), k) }]))) return;
     arriveAt(t.to);
   }
   // Abfahrt: Überschrift am Startbahnhof während der kurzen Pause vor der Fahrt
@@ -1104,7 +1122,7 @@ export function createMap(data, el) {
       s.city = "loading";
       // neu zeichnen, wenn die Stadt wächst, aber nur, wenn sie gerade zu sehen ist
       const grow = () => { if (alive() && cityCandidate() === s) need(); };
-      s.cityP = loadCity(s.key, base(s), s.kx, { ...SPOT[s.key], track: trackSegs(s), corr: [CORR_M, CORR_MAX], alive }, grow).then((c) => {
+      s.cityP = loadCity(s.key, base(s), s.kx, { ...SPOT[s.key], origin: SPOT[s.key].c, track: trackSegs(s), corr: [CORR_M, CORR_MAX], alive }, grow).then((c) => {
         if (!c || !alive()) { if (c) c.dead = true; return null; }
         stationCluster(c, SPOT[s.key]);
         s.city = c;
@@ -1172,16 +1190,25 @@ export function createMap(data, el) {
     el.head.classList.add("on");
     maskUntil = performance.now() + 1400; // so lange läuft die Einblendung der Überschrift
     el.root.classList.add("station");
+    // Fahrten am Bahnhof: Pfeil zeigt die Richtung (→ weg von hier, ← hierher), darunter Zeit, Datum, Zug und Strecke
     const row = (t, kind) => {
-      const other = kind === "ab" ? t.to : t.from, time = kind === "ab" ? t.p.abfahrt : t.p.ankunft;
-      return `<button type="button" class="b-row" data-trip="${t.no}"><span class="b-time">${time}</span><span class="b-dest">${kind === "ab" ? "" : "von "}${other.name}</span><span class="b-train">${t.p.zuege.split(",")[0]}</span><span class="b-date">${t.p.datum.slice(0, 6)} · ${nf(t.km)} km</span><span class="b-go">▸</span></button>`;
+      const st = storyFor(t), d6 = t.p.datum.slice(0, 6);
+      const arrow = kind === "ab" ? "→" : kind === "an" ? "←" : "↗";
+      const title = kind === "ab" ? t.to.name : kind === "an" ? t.from.name : `${short(t.from.key)} → ${short(t.to.key)}`;
+      const kick = kind === "ab" ? `Abfahrt ${t.p.abfahrt} Uhr · ${d6}` : kind === "an" ? `Ankunft ${t.p.ankunft} Uhr · ${d6}` : `Durchfahrt · ${d6}`;
+      return `<button type="button" class="b-row ${kind}" data-trip="${t.no}" aria-label="${kick}: ${title}, mitfahren">
+        <span class="b-arrow" aria-hidden="true">${arrow}</span>
+        <span class="b-main"><span class="b-kick">${kick}</span><span class="b-dest">${title}</span><span class="b-sub">${st ? `<b>${st.tag}</b>` : ""}${nf(t.km)} km · ${hm(t.minutes)} · ${t.p.zuege.split(",")[0]}</span></span>
+        <span class="b-go">Mitfahren ▸</span></button>`;
     };
+    const sec = (sym, name, sub, list, kind) => (list.length ? `<p class="b-title"><i>${sym}</i>${name}<small>${sub}</small></p>${list.map((t) => row(t, kind)).join("")}` : "");
     el.card.innerHTML = `<button type="button" class="c-handle" aria-label="Karte ein- oder ausklappen"></button>
       <div class="c-top"><button type="button" class="pill dark" id="c-back">← Karte</button></div>
+      <p class="b-hint"><span class="d-only">Klick auf eine Fahrt: noch einmal mitfahren</span><span class="m-only">Tipp auf eine Fahrt: noch einmal mitfahren</span></p>
       <div class="board">
-        ${starts.length ? `<p class="b-title">Abfahrten · wohin geht's?</p>${starts.map((t) => row(t, "ab")).join("")}` : ""}
-        ${ends.length ? `<p class="b-title">Ankünfte</p>${ends.map((t) => row(t, "an")).join("")}` : ""}
-        ${thru.length ? `<p class="b-title">Durchfahrten</p>${thru.map((t) => row(t, "ab")).join("")}` : ""}
+        ${sec("→", "Abfahrten", "wohin ich von hier gefahren bin", starts, "ab")}
+        ${sec("←", "Ankünfte", "woher ich hierher gekommen bin", ends, "an")}
+        ${sec("↗", "Durchfahrten", "hier nur vorbeigekommen", thru, "thru")}
       </div>`;
     el.card.querySelector("#c-back").addEventListener("click", () => leaveStation());
     el.card.querySelectorAll("[data-trip]").forEach((b) => {
@@ -1336,5 +1363,6 @@ export function createMap(data, el) {
     rideFromStats, stationFromStats,
     playTrip: (i) => playTrip(trips[i]),
     get mode() { return mode; },
+    get cam() { return cam; },
   };
 }
