@@ -5,7 +5,7 @@ export default defineConfig({
   base: "./",
   server: { port: 5177, strictPort: true },
   publicDir: false,
-  build: { target: "es2022" },
+  build: { target: "es2022", rollupOptions: { input: { main: "index.html", konzepte: "konzepte.html", quiz: "konzept-quiz.html", netz: "konzept-netz.html", tickets: "konzept-tickets.html" } } },
   esbuild: { target: "es2022" },
   optimizeDeps: { esbuildOptions: { target: "es2022" } },
 });
