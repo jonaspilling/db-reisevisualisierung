@@ -143,7 +143,7 @@ def main(region):
             kind = "wl"
         elif t.get("highway") in ROADS and not closed:
             kind = "r"
-        elif t.get("railway") == "rail" and t.get("service") is None:
+        elif t.get("railway") == "rail" and t.get("service") in (None, "crossover", "siding"):  # Bahnhofsgleise und Weichenverbindungen (fürs Nachrouten)
             kind = "rl"
         if kind is None:
             continue

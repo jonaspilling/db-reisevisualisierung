@@ -1,29 +1,31 @@
-// Konzept G "Zugfahrt": im Punktraster der echten Karte hinter dem ICE her, auf der echten Strecke, durch echte
-// Gebäude, Wälder, Flüsse und Straßen aus OpenStreetMap (data/route, ausgeschnitten mit tools/extract_route.py).
-// An jedem Halt kommt eine zufällige Zahl aus meinem Bahnjahr. Lange Abschnitte werden übersprungen ("… km später").
+// Konzept G "Zugfahrt": im Punktraster der echten Karte hinter dem ICE her, auf meiner längsten Fahrt (München →
+// Lille, fest), durch echte Gebäude, Wälder, Flüsse und Straßen aus OpenStreetMap (data/route). Die Strecke ist um
+// jeden Halt übers echte Gleisnetz nachgeroutet (data/fahrt.json, tools/fahrt_route.mjs); an Kopfbahnhöfen hält der
+// Zug am Prellbock und fährt in Gegenrichtung weiter. Zwischen den Halten steigt die Kamera auf und fliegt über die
+// Karte; an jedem Halt steht eine Zahl aus meinem Bahnjahr im Mittelpunkt.
 import { Halftone } from "./halftone.js";
 import { buildMesh, fixHeight } from "./city.js";
 import { buildICE, CAR, GAP } from "./train.js";
-import { COS0 } from "./data.js";
+import { COS0, proj } from "./data.js";
 import { createBursts } from "./sparkle.js";
-import { init, nf, hm, short, dateLabel, summary, MONTHS } from "./k-common.js";
+import { init, nf, hm, short, dateLabel, summary, barsHTML, MONTHS } from "./k-common.js";
 
 const data = await init(4);
 const { trips, stations } = data;
 const S = summary(data);
 const LOW = matchMedia("(pointer: coarse)").matches || (navigator.hardwareConcurrency || 8) <= 4;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
 const app = document.getElementById("app");
 app.innerHTML = `<div class="fh" id="fh"><canvas id="cv"></canvas><canvas id="ov" aria-hidden="true"></canvas>
-  <div class="fh-hud"><select id="sel" aria-label="Fahrt wählen"></select><span class="fh-read mono" id="read"></span></div>
+  <div class="fh-hud"><span class="fh-trip mono" id="trip"></span><span class="fh-read mono" id="read"></span></div>
   <div class="fh-card" id="card"></div>
-  <div class="fh-jump" id="jump"><div><span class="mono" id="jk"></span><b id="jb"></b></div></div>
+  <div class="fh-next" id="next"><span class="mono" id="nk"></span><b id="nb"></b></div>
   <div class="fh-prog" id="prog"></div>
   <div class="fh-load mono" id="load">Lade die Strecke …</div></div>`;
 const $ = (id) => document.getElementById(id);
-const cv = $("cv"), ov = $("ov"), card = $("card"), prog = $("prog"), read = $("read"), sel = $("sel"), jump = $("jump"), loadEl = $("load");
-sel.innerHTML = trips.map((t) => `<option value="${t.no}">${dateLabel(t)} · ${t.label} · ${nf(t.km)} km</option>`).join("");
+const cv = $("cv"), ov = $("ov"), card = $("card"), prog = $("prog"), read = $("read"), nextEl = $("next"), loadEl = $("load");
 const bursts = createBursts();
 
 // ---------------- Kamera (wie auf der Karte) ----------------
@@ -41,10 +43,14 @@ function cs(x, y, z) {
   const dx = x - cam.tx, dy = y - cam.ty, x1 = dx * cb - dy * sb, y1 = dx * sb + dy * cb, vy = y1 - Cy, vz = z - cam.tz - Cz;
   return [x1, vy * cp + vz * sp, vy * sp - vz * cp];
 }
-const HYF = 0.56;
-const sx = (c) => W / 2 + (FOC * c[0]) / c[2];
-const sy = (c) => H * HYF - (FOC * c[1]) / c[2];
+let hyf = 0.56; // Höhe des Bildmittelpunkts (auf dem Handy rückt der Zug über die Karte)
+let ox = 0; // Bildversatz: steht die Faktenkarte links, rückt der Zug nach rechts
+const sx = (c) => W / 2 + ox + (FOC * c[0]) / c[2];
+const sy = (c) => H * hyf - (FOC * c[1]) / c[2];
 function resize() {
+  // die Navigation bricht auf schmalen Bildschirmen um: Fläche direkt darunter beginnen lassen
+  const nav = document.querySelector(".k-nav");
+  if (nav) cv.parentElement.style.top = nav.getBoundingClientRect().height + "px";
   const r = cv.parentElement.getBoundingClientRect();
   W = r.width; H = r.height; ht.resize(W, H); FOC = Math.max(W, H) * 0.9;
 }
@@ -89,7 +95,7 @@ function projectInto(V) {
   for (let i = 0; i < n; i++) {
     const dx = V[3 * i] - cam.tx, dy = V[3 * i + 1] - cam.ty, x1 = dx * cb - dy * sb, vy = dx * sb + dy * cb - Cy, vz = V[3 * i + 2] - cam.tz - Cz, z = vy * sp - vz * cp;
     if (z < NEAR) return false;
-    PZ[i] = z; PX[i] = W / 2 + (FOC * x1) / z; PY[i] = H * HYF - (FOC * (vy * cp + vz * sp)) / z;
+    PZ[i] = z; PX[i] = W / 2 + ox + (FOC * x1) / z; PY[i] = H * hyf - (FOC * (vy * cp + vz * sp)) / z;
   }
   return true;
 }
@@ -154,8 +160,16 @@ function gcTiles(s) {
   for (const k of tiles.keys()) if (!keep.has(k) && tiles.get(k).st !== "load") tiles.delete(k);
 }
 
-// ---------------- Strecke ----------------
-let T = null, stops = [];
+// ---------------- Strecke (fest, übers Gleisnetz nachgeroutet) ----------------
+const FAHRT = await fetch("data/fahrt.json").then((r) => r.json());
+const T = trips.find((t) => t.p.start === FAHRT.start && t.p.ziel === FAHRT.ziel && t.p.datum === FAHRT.datum);
+T.pts = [];
+for (let i = 0; i < FAHRT.pts.length; i += 2) T.pts.push([FAHRT.pts[i], FAHRT.pts[i + 1]]);
+T.cum = [0];
+for (let i = 1; i < T.pts.length; i++) T.cum.push(T.cum[i - 1] + Math.hypot(T.pts[i][0] - T.pts[i - 1][0], T.pts[i][1] - T.pts[i - 1][1]));
+T.len = T.cum[T.cum.length - 1];
+$("trip").textContent = `${dateLabel(T)} · ${short(T.from.name)} → ${short(T.to.name)} · ${nf(T.km)} km`;
+let stops = [];
 function posAt(s) {
   const n = T.pts.length;
   if (s <= 0 || s >= T.len) {
@@ -168,26 +182,25 @@ function posAt(s) {
   const k = (s - T.cum[lo]) / (T.cum[hi] - T.cum[lo] || 1);
   return [T.pts[lo][0] + (T.pts[hi][0] - T.pts[lo][0]) * k, T.pts[lo][1] + (T.pts[hi][1] - T.pts[lo][1]) * k];
 }
-function dirWin(s, a, b) { const p = posAt(s - a), q = posAt(s + b), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; }
 const kmOf = (s) => (s / T.len) * T.km; // gezeichnete Länge -> echte Kilometer
-
-function setTrip(no) {
-  T = trips[no];
-  let from = 0;
-  stops = T.p.halte.map((name, j, arr) => {
-    const sta = stations.get(name);
-    let bi = from, bd = Infinity;
-    for (let i = from; i < T.pts.length; i++) { const d = (T.pts[i][0] - sta.w[0]) ** 2 + (T.pts[i][1] - sta.w[1]) ** 2; if (d < bd) { bd = d; bi = i; } }
-    if (j === 0) bi = 0;
-    if (j === arr.length - 1) bi = T.pts.length - 1;
-    from = Math.min(T.pts.length - 1, bi + 1);
-    return { sta, name: short(sta.name), s: clamp(T.cum[bi], 0.25, T.len - 0.12) };
-  });
-  for (let j = 1; j < stops.length; j++) if (stops[j].s < stops[j - 1].s + 0.3) stops[j].s = stops[j - 1].s + 0.3;
+// Fahrabschnitte: an jedem Wendepunkt (Kopfbahnhof) beginnt ein neuer; Richtungen nie über eine Wende hinweg messen
+const LEGS = [0, ...FAHRT.stops.filter((p) => p.rev !== null).map((p) => p.rev), T.len];
+const legOf = (s) => { for (let i = 1; i < LEGS.length; i++) if (s < LEGS[i]) return [LEGS[i - 1], LEGS[i]]; return [LEGS[LEGS.length - 2], T.len]; };
+function dirAt(s, look) {
+  const [lo, hi] = legOf(s), a = clamp(s - look, lo + 0.001, hi - 0.002), b = clamp(s + look, a + 0.001, hi - 0.001);
+  const p = posAt(a), q = posAt(b), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+  return [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
 }
 
 // ---------------- Zug (der ICE der Karte) ----------------
-const ICE = buildICE(), TRAIN_KM = (ICE.length * (CAR + GAP)) / 1000;
+const ICE = buildICE(), TRAIN_KM = (ICE.length * (CAR + GAP)) / 1000, HALF = TRAIN_KM / 2;
+// Halte: Zugmitte am Bahnhof; am Kopfbahnhof steht die Spitze am Prellbock, danach fährt der Zug andersherum weiter
+// (der ICE hat vorn und hinten einen Triebkopf: er steht nach der Wende genau da, wo er stand)
+stops = FAHRT.stops.map((p) => {
+  const sta = stations.get(p.name), rev = p.rev;
+  const s = rev !== null ? rev - HALF - 0.012 : clamp(p.s, HALF + 0.05, T.len - HALF - 0.03);
+  return { sta, name: short(sta.name), s, sOut: rev !== null ? rev + HALF + 0.012 : s, rev, at: clamp(p.s, 0, T.len) };
+});
 function trainFaces(sHead) {
   const items = [];
   const toWorld = (sf, x, y, z) => {
@@ -227,9 +240,13 @@ function drawTrain(b, items) {
 
 // ---------------- Szene ----------------
 const fog = (z) => clamp(1 - (z - 0.9) / 4.2, 0.15, 1);
+let fk = 0; // wie weit die Kamera aufgestiegen ist (0 = beim Zug, 1 = hoch über der Karte)
 function drawScene(b, sHead) {
   b.lineJoin = b.lineCap = "round";
-  const vis = [...tiles.values()].filter((t) => t.st === "ok");
+  // von oben nur noch die Linie der Strecke (scharfe Ebene); Boden und Häuser blenden aus
+  const gA = 1 - sm(fk * 1.5);
+  b.globalAlpha = gA;
+  const vis = gA > 0.02 ? [...tiles.values()].filter((t) => t.st === "ok") : [];
   // Wald: dunkle Flächen; Wasser: hell mit Rand; Flüsse
   b.fillStyle = gray(0.16);
   b.beginPath(); for (const t of vis) for (const g of t.f) pathPoly(b, g); b.fill();
@@ -265,10 +282,13 @@ function drawScene(b, sHead) {
   const tr = trainFaces(sHead), tp = posAt(sHead - TRAIN_KM / 2);
   list.push([null, cs(tp[0], tp[1], 0)[2]]);
   list.sort((p, q) => q[1] - p[1]);
-  const stopPts = stops.map((p) => posAt(p.s));
+  const stopPts = stops.map((p) => posAt(p.at));
+  // Bahnhofshallen und Dächer über dem Zug werden durchsichtig, sonst verschwindet er darunter (Frankfurt, Köln)
+  const trPts = [0, 0.25, 0.5, 0.75, 1].map((k) => posAt(clamp(sHead - TRAIN_KM * k, 0, T.len)));
   for (const [bd, z] of list) {
-    if (!bd) { drawTrain(b, tr); continue; }
+    if (!bd) { b.globalAlpha = 1; drawTrain(b, tr); b.globalAlpha = gA; continue; }
     if (!projectInto(bd.V)) continue;
+    b.globalAlpha = trPts.some((p) => Math.hypot(bd.c[0] - p[0], bd.c[1] - p[1]) < bd.rad) ? gA * 0.22 : gA;
     if (bd.isSt === undefined) bd.isSt = bd.st === 1 && stopPts.some((p) => Math.hypot(bd.c[0] - p[0], bd.c[1] - p[1]) < 0.45);
     const isSt = bd.isSt, fade = fog(z), faces = [];
     for (const f of bd.F) {
@@ -291,16 +311,54 @@ function drawScene(b, sHead) {
       }
     }
   }
+  b.globalAlpha = 1;
 }
 
-// Scharfe Ebene: Namen der Bahnhöfe über ihren Punkten, der nächste schwarz
+// Ländergrenzen (wie auf der Karte), für den Blick von oben
+let borders = [];
+fetch("data/borders.json").then((r) => (r.ok ? r.json() : [])).then((arr) => {
+  borders = arr.map((a) => { const g = new Float64Array(a.length); for (let i = 0; i < a.length; i += 2) { const [x, y] = proj([a[i], a[i + 1]]); g[i] = x; g[i + 1] = y; } return g; });
+}).catch(() => {});
+const TG = Float64Array.from(T.pts.flat());
+function lineTo(o, g, from = 0, to = g.length, cont = false) {
+  let pen = cont;
+  for (let i = from; i < to; i += 2) {
+    const c = cs(g[i], g[i + 1], 0);
+    if (c[2] < NEAR) { pen = false; continue; }
+    if (pen) o.lineTo(sx(c), sy(c)); else { o.moveTo(sx(c), sy(c)); pen = true; }
+  }
+}
+// Scharfe Ebene: von oben Grenzen, die ganze Strecke und der Zug als Punkt; Namen der Bahnhöfe, der nächste schwarz
+function drawMap(o, s) {
+  const k = sm((fk - 0.15) / 0.5);
+  if (k <= 0.01) return;
+  o.lineJoin = o.lineCap = "round";
+  o.globalAlpha = 0.3 * k; o.strokeStyle = "#111"; o.lineWidth = 0.8;
+  o.beginPath(); for (const g of borders) lineTo(o, g); o.stroke();
+  // meine anderen Fahrten blass (das Netz, wie auf der Karte)
+  o.globalAlpha = 0.16 * k; o.lineWidth = 1.2;
+  o.beginPath(); for (const t of trips) if (t !== T) lineTo(o, t.g); o.stroke();
+  // gefahrener Teil durchgezogen, der Rest gepunktet
+  let i = 1; while (i < T.pts.length - 1 && T.cum[i] < s) i++;
+  o.globalAlpha = k; o.lineWidth = 2;
+  o.beginPath(); lineTo(o, TG, 0, i * 2); const p = posAt(s), c = cs(p[0], p[1], 0); if (c[2] > NEAR) o.lineTo(sx(c), sy(c)); o.stroke();
+  o.setLineDash([1, 5]); o.lineWidth = 2;
+  o.beginPath(); const on = c[2] > NEAR; if (on) o.moveTo(sx(c), sy(c)); lineTo(o, TG, i * 2, TG.length, on); o.stroke(); o.setLineDash([]);
+  if (c[2] > NEAR) {
+    o.globalAlpha = sm((fk - 0.35) / 0.4);
+    o.fillStyle = "#111"; o.strokeStyle = "#fff"; o.lineWidth = 3;
+    o.beginPath(); o.arc(sx(c), sy(c), 6, 0, Math.PI * 2); o.stroke(); o.fill();
+  }
+  o.globalAlpha = 1;
+}
 function drawLabels(o, nextIdx) {
   o.textAlign = "center"; o.textBaseline = "middle";
+  const far = Math.max(7, cam.dist * 3.5);
   stops.forEach((p, j) => {
-    const w = posAt(p.s), c0 = cs(w[0], w[1], 0), c1 = cs(w[0], w[1], 0.11);
-    if (c0[2] < 0.05 || c0[2] > 7) return;
+    const w = posAt(p.at), c0 = cs(w[0], w[1], 0), c1 = cs(w[0], w[1], 0.11 * Math.max(1, cam.dist / 0.2) ** 0.5);
+    if (c0[2] < 0.05 || c0[2] > far) return;
     const X = sx(c1), Y = sy(c1), next = j === nextIdx;
-    o.globalAlpha = next ? 1 : clamp(1.2 - c0[2] / 6, 0.3, 1);
+    o.globalAlpha = next ? 1 : clamp(1.2 - c0[2] / (far * 0.85), 0.3, 1);
     o.strokeStyle = "#111"; o.lineWidth = 1; o.setLineDash([2, 3]); o.beginPath(); o.moveTo(sx(c0), sy(c0)); o.lineTo(X, Y + 12); o.stroke(); o.setLineDash([]);
     o.font = `500 ${next ? 12 : 11}px "IBM Plex Mono", ui-monospace, monospace`;
     const tw = o.measureText(p.name).width + 20;
@@ -312,85 +370,119 @@ function drawLabels(o, nextIdx) {
   });
 }
 
-// ---------------- Zufällige Zahlen aus dem Jahr (nicht über die laufende Fahrt) ----------------
+// ---------------- Zahlen aus dem Jahr (zufällig, nicht über die laufende Fahrt) ----------------
+const MONTHS_L = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const byDep = [...trips].sort((a, b) => a.p.abfahrt.localeCompare(b.p.abfahrt));
 const byArr = [...trips].sort((a, b) => b.p.ankunft.localeCompare(a.p.ankunft));
-const used = Object.keys(S.months).map(Number), empty = MONTHS.filter((_, i) => !used.includes(i));
+const used = Object.keys(S.months).map(Number), empty = MONTHS_L.filter((_, i) => !used.includes(i));
 const busiest = Object.entries(S.months).sort((a, b) => b[1].n - a[1].n)[0];
-const DAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+const DAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"], WEEK = [...DAYS.slice(1), DAYS[0]];
 const dayCount = {}; trips.forEach((t) => { const d = DAYS[new Date(t.t0).getDay()]; dayCount[d] = (dayCount[d] || 0) + 1; });
 const topDay = Object.entries(dayCount).sort((a, b) => b[1] - a[1])[0];
+const topDays = WEEK.filter((d) => dayCount[d] === topDay[1]); // bei Gleichstand alle
 const halts = trips.reduce((a, t) => a + t.p.halte.length - 2, 0);
 const berlin = trips.find((t) => t.p.ziel === "Berlin Südkreuz");
+const tripRow = (t, v, text, hl) => ({ label: `${short(t.from.name)} → ${short(t.to.name)}`, v, text, hl });
+const monthRows = (val, txt) => {
+  const e = Object.entries(S.months).sort((a, b) => a[0] - b[0]), mx = Math.max(...e.map(([, o]) => val(o)));
+  return e.map(([m, o]) => ({ label: MONTHS_L[m], v: val(o), text: txt(val(o)), hl: val(o) === mx }));
+};
+// n: Zahl (zählt hoch), big: Text statt Zahl, rows: kleines Balkendiagramm dazu
 const FACTS = [
-  { k: "Das ganze Jahr", big: `${nf(S.km)}<small>km</small>`, tx: "mit dem Fernzug, 2026. Weiter als von Frankfurt nach New York." },
-  { k: "Zeit im Zug", big: `${nf(S.hours, 1)}<small>h</small>`, tx: "zusammengerechnet, also zweieinhalb Tage am Stück. Genug für 30 Kinofilme." },
-  { k: "Lieblingsbahnhof", big: `${S.topSt[0].visits}<small>×</small>`, tx: `${short(S.topSt[0].name)} Hbf. Kein Bahnhof hat mich öfter gesehen.` },
-  { k: "CO₂ gespart", big: `${nf(S.co2.auto - S.co2.zug)}<small>kg</small>`, tx: "weniger als mit dem Auto, übers ganze Jahr gerechnet." },
-  { k: "Früh dran", big: `${byDep[0].p.abfahrt}<small>Uhr</small>`, tx: `Meine früheste Abfahrt: ${byDep[0].label}, am Morgen nach dem Karneval.` },
-  { k: "Spät dran", big: `${byArr[0].p.ankunft}<small>Uhr</small>`, tx: `Die späteste Ankunft des Jahres: ${byArr[0].label}.` },
-  { k: "Längste Fahrt", big: `${nf(S.byKm[0].km)}<small>km</small>`, tx: "München ↔ Lille, mit zwei Umstiegen. Zu meiner Freundin ins Auslandssemester." },
-  { k: "Schnellste Fahrt", big: `${nf(S.byKmh[0].kmh)}<small>km/h</small>`, tx: `im Schnitt, ${S.byKmh[0].label}. Halte eingerechnet.` },
-  { k: "Pendeln", big: `${S.pendel.length}<small>×</small>`, tx: "Frankfurt ↔ München, zwischen Uni und Zuhause. Fast jede zweite Fahrt." },
-  { k: "Reisemonat", big: MONTHS[busiest[0]], tx: `${busiest[1].n} Fahrten in einem Monat, mehr als in jedem anderen.` },
-  { k: "Pause", big: `${empty.length}<small>Monate</small>`, tx: `ganz ohne Fernzug: ${empty.join(", ")}.` },
-  { k: "Lieblingstag", big: topDay[0], tx: `${topDay[1]} meiner 16 Fahrten fingen an einem ${topDay[0]} an.` },
-  { k: "Bahnhöfe", big: `${S.nSt}`, tx: "verschiedene Bahnhöfe in vier Ländern: Deutschland, Österreich, Belgien, Frankreich." },
-  { k: "Zwischenhalte", big: `${halts}`, tx: "Mal hielt mein Zug unterwegs, ohne dass ich ausgestiegen bin." },
-  { k: "1. Mai", big: `${berlin.p.abfahrt}<small>Uhr</small>`, tx: "ging es los nach Berlin Südkreuz, zum 1. Mai. 536 km am Stück." },
-  { k: "Erdumfang", big: `${nf((S.km / 40075) * 100)}<small>%</small>`, tx: "des Wegs einmal um die Erde, nur auf Schienen." },
-  { k: "Ø pro Fahrt", big: `${nf(S.km / S.n)}<small>km</small>`, tx: `in ${hm(S.min / S.n)}. Meine durchschnittliche Fernzugfahrt.` },
-];
-let deck = [];
-const nextFact = () => { if (!deck.length) deck = FACTS.map((f) => [Math.random(), f]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); return deck.pop(); };
+  { k: "Das ganze Jahr", n: S.km, u: "km", tx: "mit dem Fernzug, 2026. Weiter als von Frankfurt nach New York.",
+    rows: () => [{ label: "Mein Bahnjahr", v: S.km, text: nf(S.km) + " km", hl: 1 }, { label: "Frankfurt – New York", v: 6200, text: "6.200 km" }, { label: "Sylt – Zugspitze", v: 876, text: "876 km" }] },
+  { k: "Zeit im Zug", n: S.hours, dec: 1, u: "h", tx: "zusammengerechnet, also zweieinhalb Tage am Stück. Genug für 30 Kinofilme.",
+    rows: () => monthRows((o) => o.min / 60, (v) => nf(v, 1) + " h") },
+  { k: "Lieblingsbahnhof", n: S.topSt[0].visits, u: "×", tx: `${short(S.topSt[0].name)} Hbf. Kein Bahnhof hat mich öfter gesehen.`,
+    rows: () => S.topSt.slice(0, 5).map((s, i) => ({ label: short(s.name), v: s.visits, text: s.visits + "×", hl: i === 0 })) },
+  { k: "CO₂ gespart", n: S.co2.auto - S.co2.zug, u: "kg", tx: "weniger als mit dem Auto, übers ganze Jahr gerechnet.",
+    rows: () => [{ label: "Flugzeug", v: S.co2.flug, text: nf(S.co2.flug) + " kg" }, { label: "Auto", v: S.co2.auto, text: nf(S.co2.auto) + " kg" }, { label: "Fernzug", v: S.co2.zug, text: nf(S.co2.zug) + " kg", hl: 1 }] },
+  { k: "Früh dran", big: byDep[0].p.abfahrt, u: "Uhr", tx: `Meine früheste Abfahrt: ${byDep[0].label}, am Morgen nach dem Karneval.` },
+  { k: "Spät dran", big: byArr[0].p.ankunft, u: "Uhr", tx: `Die späteste Ankunft des Jahres: ${byArr[0].label}.` },
+  { k: "Schnellste Fahrt", n: S.byKmh[0].kmh, u: "km/h", tx: `im Schnitt, ${S.byKmh[0].label}. Halte eingerechnet.`,
+    rows: () => S.byKmh.slice(0, 5).map((t, i) => tripRow(t, t.kmh, nf(t.kmh) + " km/h", i === 0)) },
+  { k: "Pendeln", n: S.pendel.length, u: "×", tx: "Frankfurt ↔ München, zwischen Uni und Zuhause. Fast jede zweite Fahrt.",
+    rows: () => S.pendel.map((t) => ({ label: `${dateLabel(t)} · ${short(t.from.name)} →`, v: t.minutes, text: hm(t.minutes) })) },
+  { k: "Reisemonat", big: MONTHS_L[busiest[0]], tx: `${busiest[1].n} Fahrten in einem Monat, mehr als in jedem anderen.`,
+    rows: () => monthRows((o) => o.n, (v) => `${v} ${v === 1 ? "Fahrt" : "Fahrten"}`) },
+  { k: "Pause", n: empty.length, u: "Monate", tx: `ganz ohne Fernzug: ${empty.join(", ")}.` },
+  { k: topDays.length > 1 ? "Lieblingstage" : "Lieblingstag", big: topDays.length > 1 ? topDays.map((d) => d.slice(0, 2)).join(" + ") : topDays[0],
+    tx: topDays.length > 1 ? `Je ${topDay[1]} meiner ${S.n} Fahrten fingen an einem ${topDays.join(" oder ")} an.` : `${topDay[1]} meiner ${S.n} Fahrten fingen an einem ${topDay[0]} an.`,
+    rows: () => WEEK.filter((d) => dayCount[d]).map((d) => ({ label: d, v: dayCount[d], text: dayCount[d] + "×", hl: dayCount[d] === topDay[1] })) },
+  { k: "Bahnhöfe", n: S.nSt, tx: "verschiedene Bahnhöfe in vier Ländern: Deutschland, Österreich, Belgien, Frankreich." },
+  { k: "Zwischenhalte", n: halts, tx: "Mal hielt mein Zug unterwegs, ohne dass ich ausgestiegen bin." },
+  berlin && { k: "1. Mai", big: berlin.p.abfahrt, u: "Uhr", tx: "ging es los nach Berlin Südkreuz, zum 1. Mai. 536 km am Stück." },
+  { k: "Erdumfang", n: (S.km / 40075) * 100, u: "%", tx: "des Wegs einmal um die Erde, nur auf Schienen.",
+    rows: () => [{ label: "Einmal um die Erde", v: 40075, text: "40.075 km" }, { label: "Mein Bahnjahr", v: S.km, text: nf(S.km) + " km", hl: 1 }] },
+  { k: "Ø pro Fahrt", n: S.km / S.n, u: "km", tx: `in ${hm(S.min / S.n)}. Meine durchschnittliche Fernzugfahrt.` },
+].filter(Boolean);
+let facts = []; // pro Durchgang gemischt, eine Zahl je Halt (beim Zurückspringen dieselbe)
+const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
+function factHTML(f) {
+  const num = f.n !== undefined ? `<span class="num" data-n="${f.n}" data-dec="${f.dec || 0}">0</span>` : `<span class="num">${f.big}</span>`;
+  return `<p class="fh-k mono">${f.k}</p><div class="fh-big">${num}${f.u ? `<small>${f.u}</small>` : ""}</div><p class="fh-tx">${f.tx}</p>${f.rows ? `<div class="fh-vis">${barsHTML(f.rows())}</div>` : ""}`;
+}
+function countUp(el) {
+  const to = +el.dataset.n, dec = +el.dataset.dec, t0 = performance.now();
+  const f = (now) => { const k = Math.min(1, (now - t0) / 1100), e = 1 - (1 - k) ** 3; el.textContent = nf(to * e, dec); if (k < 1 && el.isConnected) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
 
 // ---------------- Ablauf ----------------
-const st = { j: 0, s: 0, plan: null, pi: 0, pt0: 0 };
+const st = { j: 0, s: 0, plan: null, pt0: 0 };
 const clock = (s) => { const d = new Date(T.t0 + (T.t1 - T.t0) * clamp(s / T.len, 0, 1)); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-function showCard(j) {
-  const n = stops.length, last = j === n - 1, f = nextFact(), p = stops[j];
-  const kick = j === 0 ? `Abfahrt · ${p.name} · ${T.p.abfahrt} Uhr` : last ? `Endstation · ${p.name} · ${T.p.ankunft} Uhr` : `Halt ${j} von ${n - 2} · ${p.name}`;
-  card.innerHTML = `<p class="c-kick">${kick}</p><p class="fh-k mono">${f.k}</p><div class="fh-big">${f.big}</div><p class="fh-tx">${f.tx}</p>
-    <div class="fh-row">${last ? `<button class="pill dark" id="again">Nochmal fahren</button><button class="pill" id="other">Nächste Fahrt</button>` : `<button class="pill dark" id="go">${j === 0 ? "Losfahren" : "Weiterfahren"} ▸</button><span class="fh-hint mono">Leertaste</span>`}</div>`;
-  card.classList.add("on");
-  const g = $("go"); if (g) g.onclick = depart;
-  const a = $("again"); if (a) a.onclick = () => start(T.no);
-  const o = $("other"); if (o) o.onclick = () => start((T.no + 1) % trips.length);
-  // Funken an der großen Zahl
-  setTimeout(() => {
-    const big = card.querySelector(".fh-big");
-    if (!big || !card.classList.contains("on")) return;
-    bursts.at(big, { corner: "tr", size: 1.1, sats: 3 });
-    setTimeout(() => bursts.at(big, { corner: "r", dx: 40, dy: 20, size: 0.7 }), 650);
-  }, 420);
+function showNext(txt) {
+  if (!txt) { nextEl.classList.remove("on"); return; }
+  $("nk").textContent = txt[0]; $("nb").textContent = txt[1];
+  nextEl.classList.add("on");
 }
-// Fahrplan eines Abschnitts: kurze Strecken ganz, lange mit Sprung in der Mitte
-const V = 0.28; // km pro Sekunde in voller Fahrt (Zeitraffer)
+let cardGen = 0;
+function showCard(j) {
+  const n = stops.length, last = j === n - 1, p = stops[j], my = ++cardGen;
+  const time = j === 0 ? T.p.abfahrt : last ? T.p.ankunft : clock(p.s);
+  const kick = j === 0 ? `Abfahrt · ${p.name}` : last ? `Endstation · ${p.name}` : `Halt ${j} von ${n - 2} · ${p.name}`;
+  card.innerHTML = `<div class="fh-top mono"><span>${kick} · ${time} Uhr</span><span>${j + 1} / ${n}</span></div>${factHTML(facts[j])}
+    <div class="fh-row">${last ? `<button class="pill dark" id="again">Nochmal von vorn</button><span class="fh-hint mono">${n} Halte, ${n} Zahlen</span>` : `<button class="pill dark" id="go">${j === 0 ? "Losfahren" : "Weiterfahren"} ▸</button><span class="fh-hint mono">Leertaste</span>`}</div>`;
+  card.classList.remove("on"); void card.offsetWidth; card.classList.add("on");
+  const g = $("go"); if (g) g.onclick = depart;
+  const a = $("again"); if (a) a.onclick = start;
+  // erst die Zahl, dann die Balken, dann Funken
+  setTimeout(() => { if (my !== cardGen) return; const num = card.querySelector(".num[data-n]"); if (num) countUp(num); }, 260);
+  setTimeout(() => { if (my !== cardGen) return; const v = card.querySelector(".fh-vis"); if (v) v.classList.add("go"); }, 700);
+  setTimeout(() => {
+    if (my !== cardGen || !card.classList.contains("on")) return;
+    const big = card.querySelector(".fh-big");
+    bursts.at(big, { corner: "tr", size: 1.25, sats: 3 });
+    setTimeout(() => bursts.at(big, { corner: "r", dx: 50, dy: 24, size: 0.75 }), 600);
+  }, 1250);
+}
+// Übergang zwischen zwei Halten: die Kamera steigt auf, fliegt über die Karte und sinkt beim nächsten Bahnhof wieder
+// zum Zug. Der Zug ist im Bild immer gleich schnell: je höher die Kamera, desto mehr Strecke schafft er.
 function makePlan(a, b) {
-  const L = b - a, acc = 0.7, accT = (2 * acc) / V, seg = [];
-  const io = (k) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
-  if (L <= 5.5) seg.push({ dur: 3.5 + L * 1.7, f: (k) => a + L * io(k) });
-  else {
-    const cr = 1.2, cT = cr / V, p1 = a + acc + cr, p2 = b - acc - cr;
-    seg.push({ dur: accT, f: (k) => a + acc * k * k });
-    seg.push({ dur: cT, f: (k) => a + acc + cr * k });
-    seg.push({ dur: 1.7, jump: [p1, p2], f: (k) => (k < 0.5 ? p1 + V * 1.7 * k : p2 - V * 1.7 * (1 - k)) });
-    seg.push({ dur: cT, f: (k) => p2 + cr * k });
-    seg.push({ dur: accT, f: (k) => b - acc + acc * (1 - (1 - k) ** 2) });
-  }
-  return seg;
+  const L = b - a, dur = 2.6 + 0.95 * Math.log(1 + L / 1.5), H = Math.log(clamp(L * 0.38, 0.2, 55) / 0.2);
+  const bump = (u) => sm((u - 0.13) / 0.3) * sm((0.87 - u) / 0.3);
+  const env = (u) => sm(u / 0.15) * sm((1 - u) / 0.2);
+  const N = 400, F = new Float64Array(N + 1);
+  for (let i = 1; i <= N; i++) { const u = (i - 0.5) / N; F[i] = F[i - 1] + Math.exp(H * bump(u)) * env(u); }
+  const sAt = (u) => { const x = clamp(u, 0, 1) * N, i = Math.min(N - 1, Math.floor(x)); return a + (L * (F[i] + (F[i + 1] - F[i]) * (x - i))) / F[N]; };
+  return { a, b, dur, pre: 0, h: 0, sAt, hAt: (u) => H * bump(u) };
 }
 function depart() {
   if (st.plan || st.j >= stops.length - 1) return;
   card.classList.remove("on");
-  const a = stops[st.j].s, b = stops[st.j + 1].s;
-  want(a - 1, a + 5); want(b - 3.2, b + 1.5);
-  st.plan = makePlan(a, b); st.pi = 0; st.pt0 = performance.now();
+  const A = stops[st.j], B = stops[st.j + 1];
+  want(A.sOut - 1, A.sOut + 4); want(B.s - 3.2, B.s + 1.5);
+  st.s = A.sOut; // am Kopfbahnhof steht der Zug jetzt andersherum (gleicher Platz)
+  st.plan = makePlan(A.sOut, B.s);
+  st.plan.pre = A.rev !== null ? 1.6 : 0.3; // Kamera schwenkt um, bevor es losgeht
+  st.plan.next = B.name;
+  st.pt0 = performance.now();
+  showNext(A.rev !== null ? ["Kopfbahnhof", "Der Zug wechselt die Richtung"] : null);
 }
-function arrive() { st.plan = null; st.j++; st.s = stops[st.j].s; showCard(st.j); gcTiles(st.s); }
+function arrive() { st.plan = null; st.j++; st.s = stops[st.j].s; showNext(null); showCard(st.j); gcTiles(st.s); }
 function buildProg() {
   prog.innerHTML = `<div class="line"></div><div class="done" id="done"></div>` + stops.map((p, j) => `<button data-j="${j}" title="${p.name}" style="left:${(p.s / T.len) * 100}%"></button>`).join("");
-  prog.querySelectorAll("button").forEach((b) => (b.onclick = () => { st.plan = null; jump.classList.remove("on"); jumpTo(+b.dataset.j); }));
+  prog.querySelectorAll("button").forEach((b) => (b.onclick = () => { st.plan = null; showNext(null); jumpTo(+b.dataset.j); }));
 }
 let jumpGen = 0;
 async function jumpTo(j) {
@@ -405,65 +497,61 @@ async function jumpTo(j) {
   gcTiles(st.s);
   showCard(j);
 }
-function start(no) {
-  st.plan = null; jump.classList.remove("on");
-  setTrip(no); sel.value = no; deck = [];
+function start() {
+  st.plan = null; showNext(null);
+  facts = shuffle(FACTS).slice(0, stops.length);
   buildProg();
   jumpTo(0);
 }
-sel.onchange = () => start(+sel.value);
 addEventListener("keydown", (e) => {
-  if (e.target === sel) return;
-  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); if (!st.plan && card.classList.contains("on")) { if (st.j >= stops.length - 1) start(T.no); else depart(); } }
+  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); if (!st.plan && card.classList.contains("on")) { if (st.j >= stops.length - 1) start(); else depart(); } }
 });
 
 // ---------------- Bild für Bild ----------------
 let smooth = null, last = performance.now(), lastKey = "";
 function follow(sHead, dt) {
-  const [dx, dy] = dirWin(clamp(sHead - 0.05, 0.6, T.len - 0.6), 0.55, 0.55);
+  const [dx, dy] = dirAt(sHead - 0.05, 0.55 + cam.dist * 0.8);
   const b = Math.atan2(dx, dy) + 0.72; // leicht seitlich hinter dem Zug
   const p = posAt(sHead - TRAIN_KM * 0.45);
   if (!smooth) smooth = { b, x: p[0], y: p[1] };
-  const kb = 1 - Math.exp(-dt * 2.4), kp = 1 - Math.exp(-dt * 10);
+  const kb = 1 - Math.exp(-dt * 2.4), kp = 1 - Math.exp(-dt * (10 + 300 * fk)); // oben fest am Zug (er ist dann sehr schnell)
   smooth.b += Math.atan2(Math.sin(b - smooth.b), Math.cos(b - smooth.b)) * kb;
   smooth.x += (p[0] - smooth.x) * kp; smooth.y += (p[1] - smooth.y) * kp;
   cam.tx = smooth.x; cam.ty = smooth.y; cam.bearing = smooth.b;
 }
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let h = 0;
   if (st.plan) {
-    let seg = st.plan[st.pi], k = (now - st.pt0) / 1000 / seg.dur;
-    while (seg && k >= 1) {
-      st.pi++; st.pt0 += seg.dur * 1000;
-      if (seg.jump) jump.classList.remove("on");
-      seg = st.plan[st.pi];
-      if (!seg) { arrive(); break; }
-      k = (now - st.pt0) / 1000 / seg.dur;
-    }
-    if (seg && st.plan) {
-      if (seg.jump) {
-        if (!jump.classList.contains("on")) {
-          const [p1, p2] = seg.jump;
-          $("jk").textContent = `${clock(p2)} Uhr`; $("jb").textContent = `${nf(kmOf(p2 - p1))} km später`;
-          jump.classList.add("on");
-          setTimeout(() => { const r = jump.querySelector("b").getBoundingClientRect(); bursts.burst(r.left - 30, r.top + 10, { size: 1.2, sats: 3 }); bursts.burst(r.right + 30, r.bottom - 10, { size: 0.9 }); }, 280);
-        }
-        if (k >= 0.5 && st.s < seg.jump[1] - 0.5) smooth = null; // Kamera nach dem Sprung neu ansetzen
+    const P = st.plan, t = (now - st.pt0) / 1000 - P.pre;
+    if (t < 0) st.s = P.a;
+    else {
+      const u = t / P.dur;
+      if (u >= 1) arrive();
+      else {
+        st.s = P.sAt(u); h = P.hAt(u);
+        if (u < 0.86) { if (!nextEl.classList.contains("on") || $("nb").textContent !== P.next) showNext(["Nächster Halt", P.next]); } else showNext(null);
       }
-      st.s = seg.f(clamp(k, 0, 1));
     }
   }
-  const s = st.s, sHead = s + TRAIN_KM / 2;
+  fk = sm(h / 2.2);
+  cam.dist = 0.2 * Math.exp(h); cam.pitch = 1.1 - 0.5 * fk;
+  // steht die Faktenkarte links, rückt der Zug nach rechts
+  const oxT = card.classList.contains("on") && W >= 900 ? Math.min(W * 0.17, 300) : 0;
+  ox += (oxT - ox) * (1 - Math.exp(-dt * 3));
+  const hyT = card.classList.contains("on") && W < 900 ? 0.3 : 0.56;
+  hyf += (hyT - hyf) * (1 - Math.exp(-dt * 3));
+  const s = st.s, sHead = s + HALF;
   follow(sHead, dt);
   setup();
   for (const t of tiles.values()) t.near = t.mid ? Math.hypot(t.mid[0] - cam.tx, t.mid[1] - cam.ty) : 9;
-  const key = `${cam.tx.toFixed(6)},${cam.ty.toFixed(6)},${cam.bearing.toFixed(5)}|${s.toFixed(5)}|${builtN}|${W}x${H}`;
+  const key = `${cam.tx.toFixed(6)},${cam.ty.toFixed(6)},${cam.bearing.toFixed(5)},${cam.dist.toFixed(5)}|${s.toFixed(5)}|${ox.toFixed(1)},${hyf.toFixed(4)}|${builtN}|${W}x${H}`;
   const changed = key !== lastKey; lastKey = key;
   ht.render((b) => drawScene(b, sHead), key, {
     noise: LOW ? 0 : 0.05, time: now / 1000,
     shift: st.plan ? [0, 0] : [Math.sin(now / 1250) * 0.35, Math.cos(now / 1660) * 0.35],
     ss: st.plan ? 1 : 2, okey: changed ? key + Math.random() : key,
-  }, (o) => drawLabels(o, Math.min(st.j + (st.plan ? 1 : 0), stops.length - 1)));
+  }, (o) => { drawMap(o, s); drawLabels(o, Math.min(st.j + (st.plan ? 1 : 0), stops.length - 1)); });
   read.textContent = `${clock(s)} Uhr · ${nf(kmOf(s))} / ${nf(T.km)} km`;
   const dn = $("done"); if (dn) dn.style.width = clamp(s / T.len, 0, 1) * 100 + "%";
   prog.querySelectorAll("button").forEach((b, j) => { b.classList.toggle("on", stops[j].s <= s + 0.01); b.classList.toggle("now", !st.plan && j === st.j); });
@@ -476,6 +564,5 @@ setInterval(() => {
   bursts.burst(r.right + 22, r.top + 40 + Math.random() * (r.height - 80), { size: 0.55 + Math.random() * 0.5, sats: 1 });
 }, 2400);
 
-const q = new URLSearchParams(location.search).get("fahrt");
-start(q !== null && trips[+q] ? +q : trips.findIndex((t) => t.p.ziel === "Lille Europe"));
+start();
 requestAnimationFrame(frame);
