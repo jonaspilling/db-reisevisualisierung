@@ -16,7 +16,7 @@ export async function init(active) {
     t.co2 = (164 - 26) * t.km / 1000; // kg gespart gegenüber dem Auto
   });
   data.totalCo2 = data.trips.reduce((a, t) => a + t.co2, 0);
-  const links = [["konzepte.html", "Übersicht"], ["konzept-zahlen.html", "D · Zahl für Zahl"], ["konzept-blick.html", "E · Auf einen Blick"], ["konzept-umrechner.html", "F · Umrechner"]];
+  const links = [["konzepte.html", "Übersicht"], ["konzept-zahlen.html", "D · Zahl für Zahl"], ["konzept-blick.html", "E · Auf einen Blick"], ["konzept-umrechner.html", "F · Umrechner"], ["konzept-fahrt.html", "G · Zugfahrt"]];
   const nav = document.createElement("nav");
   nav.className = "k-nav";
   nav.innerHTML = `<a class="k-brand" href="index.html">← Bordbistro</a>` + links.map(([h, l], i) => `<a href="${h}"${i === active ? ' class="on"' : ""}>${l}</a>`).join("");

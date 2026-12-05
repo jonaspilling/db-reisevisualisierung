@@ -20,7 +20,7 @@ const TILES = [
     cap: "Dieselbe Strecke mit …", rows: () => [{ label: "Flugzeug", v: S.co2.flug, text: nf(S.co2.flug) + " kg" }, { label: "Auto", v: S.co2.auto, text: nf(S.co2.auto) + " kg" }, { label: "Fernzug", v: S.co2.zug, text: nf(S.co2.zug) + " kg", hl: 1 }] },
   { l: "Tempo", n: nf(S.kmh), u: "km/h", t: "Durchschnitt über alle Fahrten.", lead: "Strecke geteilt durch Fahrzeit, Umstiege und Wartezeiten eingerechnet. Die schnellste Fahrt kam auf 135 km/h.",
     cap: "Die fünf schnellsten Fahrten", rows: () => S.byKmh.slice(0, 5).map((t, i) => ({ label: trip(t).label, v: t.kmh, text: nf(t.kmh) + " km/h", hl: i === 0 })) },
-  { l: "Längste Fahrt", n: nf(S.byKm[0].km), u: "km", t: "München – Lille, mit zwei Umstiegen.", lead: "8 Stunden 7 Minuten, hin wie zurück. Zu meiner Freundin im Auslandssemester.",
+  { l: "Längste Fahrt", n: nf(S.byKm[0].km), u: "km", t: "München – Lille, mit zwei Umstiegen.", lead: "8 Stunden 6 Minuten, hin wie zurück. Zu meiner Freundin im Auslandssemester.",
     cap: "Die fünf längsten Fahrten", rows: () => S.byKm.slice(0, 5).map((t, i) => ({ label: trip(t).label, v: t.km, text: nf(t.km) + " km", hl: i === 0 })) },
   { l: "Pendeln", n: S.pendel.length, u: "×", t: "Frankfurt ↔ München, zwischen Uni und Zuhause.", lead: "Fast jede zweite Fahrt war Pendeln. Die Fahrzeit schwankt zwischen 3 h 16 und gut 4 h.",
     cap: "Fahrzeit je Pendelfahrt", rows: () => S.pendel.map((t) => ({ label: `${trip(t).sub} · ${short(t.from.name)} →`, v: t.minutes, text: hm(t.minutes) })) },
