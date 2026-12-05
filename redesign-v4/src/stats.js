@@ -6,7 +6,7 @@
 // 5. CO₂: dieselben Strecken mit Auto oder Flugzeug (Durchschnittswerte Umweltbundesamt)
 import { nice, nf, hm, COS0, proj } from "./data.js";
 import { storyFor, TAG_ORDER } from "./stories.js";
-import { attachSparkle } from "./sparkle.js";
+import { createBursts } from "./sparkle.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -192,8 +192,8 @@ export function createStats(data, root, { onStation, onTrip }) {
   </section>`;
 
   const $ = (s) => root.querySelector(s);
-  // Glitzer im Halbton-Look hinter Einstieg, Erzählseiten und Schluss
-  root.querySelectorAll(".st-inter, .st-hero, .st-end").forEach((sec) => attachSparkle(sec));
+  // Funken im Halbton-Look: leuchten an bestimmten Stellen kurz auf (neben Zahlen, Überschriften, Tafelzeilen)
+  const bursts = createBursts();
   const tip = document.getElementById("tip");
   const showTip = (e, html) => { tip.hidden = false; tip.innerHTML = html; tip.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 14}px)`; };
   const hideTip = () => (tip.hidden = true);
@@ -723,14 +723,17 @@ const whyEl = $("#why");
     }
   }
   const globeSec = $("#st-globe"), glCard = $("#gl-card");
-  let gRaf = 0;
+  let gRaf = 0, glOn = false;
   // Die gezeigte Position folgt der Scrollposition mit Trägheit: gleitet statt zu ruckeln
   function glide() {
     gRaf = 0;
     const dlt = gTarget - gCur;
     gCur = Math.abs(dlt) < 2e-4 || reduced() ? gTarget : gCur + dlt * 0.1;
     drawConv(gCur);
-    glCard.classList.toggle("on", gCur > 0.9);
+    const on = gCur > 0.9;
+    if (on && !glOn) bursts.at(glCard, { corner: "tl", size: 1.2, ink: "255,255,255" });
+    glOn = on;
+    glCard.classList.toggle("on", on);
     if (gCur !== gTarget) gRaf = requestAnimationFrame(glide);
   }
   function updateGlobe(force) {
@@ -762,6 +765,7 @@ const whyEl = $("#why");
         else { busy = true; c.textContent = /[0-9]/.test(ch) ? String(Math.floor(Math.random() * 10)) : GL[(Math.random() * GL.length) | 0]; }
       });
       if (busy) r.tm = requestAnimationFrame(step);
+      else bursts.at(r.cells[0].parentElement, { corner: "l", size: 0.65, sats: 1, ink: "255,255,255" });
     };
     r.tm = requestAnimationFrame(step);
   }
@@ -802,6 +806,8 @@ const whyEl = $("#why");
       const k = clamp((now - t0) / dur, 0, 1);
       n.textContent = nf(v * ease(k), d);
       if (k < 1) requestAnimationFrame(step);
+      else if (n.closest(".st-hero")) bursts.at(n, { corner: "r", dx: 70, dy: -n.offsetHeight * 0.28, size: 1.7 });
+      else bursts.at(n, { corner: "r", size: 0.9, ink: n.closest(".dark") ? "255,255,255" : "17,17,17" });
     };
     requestAnimationFrame(step);
   }
@@ -810,6 +816,15 @@ const whyEl = $("#why");
     e.target.classList.add("in");
     e.target.querySelectorAll("[data-count]").forEach(countUp);
     if (e.target.id === "f-race") raceStart();
+    // Funken beim Erscheinen: neben der Überschrift eines Anlasses, am Ende eines Erzähltexts, am Schluss
+    if (e.target.classList.contains("why-it")) setTimeout(() => bursts.at(e.target.querySelector(".why-h"), { corner: "r", size: 1.3 }), 650);
+    if (e.target.classList.contains("in-text")) setTimeout(() => {
+      const rg = document.createRange();
+      rg.selectNodeContents(e.target);
+      const rs = rg.getClientRects(), l = rs[rs.length - 1];
+      if (l && l.top > 0 && l.top < innerHeight) bursts.burst(l.right + 24, l.top + l.height * 0.3, { size: 1.3 });
+    }, 1000);
+    if (e.target.classList.contains("st-end")) setTimeout(() => bursts.at(e.target.querySelector(".st-h"), { corner: "r", size: 1.5, dy: -20 }), 700);
     io.unobserve(e.target);
   }), { root, threshold: 0.25 });
   root.querySelectorAll(".st-hero, .chart, .co-rows, .st-end, .in-text").forEach((x) => io.observe(x));
