@@ -27,16 +27,16 @@ h1,h2,h3 { letter-spacing:-.035em; line-height:1.02; margin:0; }
 /* ---------- Übersicht ---------- */
 .ov { max-width:1100px; margin:0 auto; padding:clamp(28px,6vw,80px) var(--pad); }
 .ov h1 { font-size:clamp(2.4rem,7vw,5.2rem); font-weight:600; }
-.ov h1 span { color:#949494; }
+.ov h1 span { color:#737373; }
 .ov p.lead { max-width:56ch; font-size:1.1rem; line-height:1.5; color:#333; margin:1.4rem 0 2.4rem; }
 .ov-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:18px; }
 .ov-card { display:flex; flex-direction:column; gap:12px; border:1px solid #111; border-radius:6px; padding:22px; text-decoration:none; min-height:340px; transition:transform .25s,background .25s,color .25s; background:#fff; }
 .ov-card:hover { transform:translateY(-4px); background:#111; color:#fff; }
-.ov-card .no { font-family:var(--mono); font-size:.8rem; opacity:.7; }
+.ov-card .no { font-family:var(--mono); font-size:.8rem; }
 .ov-card h2 { font-size:1.9rem; font-weight:600; }
-.ov-card p { margin:0; line-height:1.45; font-size:.98rem; opacity:.85; }
-.ov-card .art { margin-top:auto; height:90px; border-radius:4px; background:#f3f3f3; display:grid; place-items:center; font-family:var(--mono); font-size:.78rem; overflow:hidden; }
-.ov-card:hover .art { background:#222; }
+.ov-card p { margin:0; line-height:1.45; font-size:.98rem; }
+.ov-card .art { margin-top:auto; height:90px; border-radius:4px; background:#f3f3f3; color:#111; display:grid; place-items:center; font-family:var(--mono); font-size:.78rem; overflow:hidden; }
+.ov-card:hover .art { background:#2a2a2a; color:#fff; }
 .ov-card .go { font-family:var(--mono); font-size:.8rem; }
 
 /* ---------- A: Quiz ---------- */
