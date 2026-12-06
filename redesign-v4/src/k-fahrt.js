@@ -8,7 +8,7 @@ import { buildMesh, fixHeight } from "./city.js";
 import { buildICE, CAR, GAP } from "./train.js";
 import { COS0, proj } from "./data.js";
 import { createBursts } from "./sparkle.js";
-import { init, nf, hm, short, dateLabel, summary, barsHTML, MONTHS } from "./k-common.js";
+import { init, nf, hm, short, dateLabel, summary, barsHTML, MONTHS, fastLines } from "./k-common.js";
 
 const data = await init(4);
 const { trips, stations } = data;
@@ -22,6 +22,7 @@ app.innerHTML = `<div class="fh" id="fh"><canvas id="cv"></canvas><canvas id="ov
   <div class="fh-hud"><span class="fh-trip mono" id="trip"></span><span class="fh-read mono" id="read"></span></div>
   <div class="fh-card" id="card"></div>
   <div class="fh-next" id="next"><span class="mono" id="nk"></span><b id="nb"></b></div>
+  <div class="fh-spd" id="spd"><p class="mono fh-spd-k">Höchstgeschwindigkeit</p><div class="fh-spd-v"><b id="spv"></b><small>km/h</small></div><p class="fh-spd-n" id="spn"></p><p class="fh-spd-t" id="spt"></p></div>
   <div class="fh-prog" id="prog"></div>
   <div class="fh-load mono" id="load">Lade die Strecke …</div></div>`;
 const $ = (id) => document.getElementById(id);
@@ -209,6 +210,36 @@ stops = FAHRT.stops.map((p) => {
   const s = rev !== null ? rev - HALF - 0.012 : clamp(p.s, HALF + 0.05, T.len - HALF - 0.03);
   return { sta, name: short(sta.name), s, sOut: rev !== null ? rev + HALF + 0.012 : s, rev, at: clamp(p.s, 0, T.len) };
 });
+// Strecken unterwegs mit Höchstgeschwindigkeit: von Halt a bis Halt b (Index) oder bis zu einem Punkt dazwischen [lon, lat]
+const SPEED_DEF = [
+  { a: 0, b: 1, v: null, name: "Stadtausfahrt München", tx: "Neben der S-Bahn raus aus der Stadt, bis Pasing." },
+  { a: 1, b: 2, v: 230, name: "Ausbaustrecke München – Augsburg", tx: "Seit 2011 viergleisig: zwei Gleise nur für den Fernverkehr." },
+  { a: 2, b: 3, v: 200, name: "Augsburg – Ulm", tx: "Eine der ältesten Strecken Bayerns, aus den 1850er-Jahren. Eine Neubaustrecke ist geplant." },
+  { a: 3, b: [9.382, 48.6747], v: 250, name: "Neubaustrecke Wendlingen – Ulm", tx: "Seit Dezember 2022 über die Schwäbische Alb: 8,8 km durch den Boßlertunnel, 85 m hoch über die Filstalbrücke." },
+  { a: [9.382, 48.6747], b: 4, v: 160, name: "Durchs Neckartal", tx: "Bis Stuttgart 21 fertig ist, geht es auf der alten Strecke in den Kopfbahnhof." },
+  { a: 4, b: 5, v: 280, name: "Schnellfahrstrecke Mannheim – Stuttgart", tx: "Seit 1991, zusammen mit Hannover – Würzburg die erste Schnellfahrstrecke Deutschlands." },
+  { a: 5, b: 6, v: 200, name: "Riedbahn", tx: "2024 als erste Strecke fünf Monate lang gesperrt und von Grund auf erneuert." },
+  { a: 6, b: 7, v: null, name: "Über Niederrad zum Flughafen", tx: "Raus aus dem Kopfbahnhof, über den Main und am Stadion vorbei." },
+  { a: 7, b: 8, v: 300, name: "Schnellfahrstrecke Köln – Rhein/Main", tx: "Seit 2002. Steigungen bis 40 Promille, so steil wie auf keiner anderen deutschen Schnellfahrstrecke." },
+  { a: 8, b: [6.483, 50.809], v: 250, name: "Ausbaustrecke Köln – Düren", tx: "Neben den S-Bahn-Gleisen auf 250 km/h ausgebaut." },
+  { a: [6.483, 50.809], b: 9, v: 160, name: "Düren – Aachen", tx: "Die alte Strecke über Eschweiler, ab hier wieder langsamer." },
+  { a: 9, b: 10, v: 260, name: "HSL 3 nach Lüttich", tx: "Belgiens Schnellfahrstrecke Richtung Deutschland, seit 2009. Im Soumagne-Tunnel, mit 6,5 km der längste Belgiens, gelten 200 km/h." },
+  { a: 10, b: 11, v: 300, name: "HSL 2 Lüttich – Löwen", tx: "Seit 2002. Ab Löwen geht es auf der alten Strecke nach Brüssel." },
+  { a: 11, b: 12, v: null, name: "Nord-Süd-Verbindung", tx: "Sechs Gleise quer unter der Brüsseler Innenstadt, seit 1952." },
+  { a: 12, b: 13, v: 300, name: "HSL 1 und LGV Nord", tx: "Seit 1997 von Brüssel bis zur Grenze, dann auf der französischen LGV Nord bis Lille." },
+];
+function sNear(ll, s0, s1) {
+  const w = proj(ll); let best = s0, bd = Infinity;
+  for (let i = 0; i < T.pts.length; i++) { if (T.cum[i] < s0 || T.cum[i] > s1) continue; const d = Math.hypot(T.pts[i][0] - w[0], T.pts[i][1] - w[1]); if (d < bd) { bd = d; best = T.cum[i]; } }
+  return best;
+}
+const SPEED = SPEED_DEF.map((d, i) => {
+  const ja = typeof d.a === "number" ? d.a : SPEED_DEF[i - 1].a, jb = typeof d.b === "number" ? d.b : SPEED_DEF[i + 1].b;
+  const s0 = typeof d.a === "number" ? stops[d.a].at : sNear(d.a, stops[ja].at, stops[jb].at);
+  const s1 = typeof d.b === "number" ? stops[d.b].at : sNear(d.b, stops[ja].at, stops[jb].at);
+  return { ...d, s0, s1 };
+});
+const speedAt = (s) => SPEED.find((x) => s >= x.s0 && s < x.s1) || null;
 function trainFaces(sHead) {
   const items = [];
   const toWorld = (sf, x, y, z) => {
@@ -291,12 +322,13 @@ function drawScene(b, sHead) {
   list.push([null, cs(tp[0], tp[1], 0)[2]]);
   list.sort((p, q) => q[1] - p[1]);
   const stopPts = stops.map((p) => posAt(p.at));
-  // Bahnhofshallen und Dächer über dem Zug werden durchsichtig, sonst verschwindet er darunter (Frankfurt, Köln)
   const trPts = [0, 0.25, 0.5, 0.75, 1].map((k) => posAt(clamp(sHead - TRAIN_KM * k, 0, T.len)));
-  for (const [bd, z] of list) {
-    if (!bd) { b.globalAlpha = 1; drawTrain(b, tr); b.globalAlpha = gA; continue; }
-    if (!projectInto(bd.V)) continue;
-    b.globalAlpha = trPts.some((p) => Math.hypot(bd.c[0] - p[0], bd.c[1] - p[1]) < bd.rad) ? gA * 0.22 : gA;
+  // Dächer über dem Zug: erst halb durchsichtig die Flächen, dann der Zug, dann nur noch
+  // die Kanten darüber. So steht der Zug sichtbar unter dem Dach (Frankfurt, Köln, Stuttgart)
+  const isOver = (bd) => trPts.some((p) => Math.hypot(bd.c[0] - p[0], bd.c[1] - p[1]) < bd.rad);
+  const overNear = [];
+  const drawB = (bd, z, mode) => {
+    if (!projectInto(bd.V)) return;
     if (bd.isSt === undefined) bd.isSt = bd.st === 1 && stopPts.some((p) => Math.hypot(bd.c[0] - p[0], bd.c[1] - p[1]) < 0.45);
     const isSt = bd.isSt, fade = fog(z), faces = [];
     for (const f of bd.F) {
@@ -306,19 +338,31 @@ function drawScene(b, sHead) {
       faces.push([f, (f.kind === 0 ? 1e6 : 0) + d / f.i.length]);
     }
     faces.sort((p, q) => q[1] - p[1]);
+    b.globalAlpha = mode === "fill" ? gA * 0.45 : mode === "edges" ? gA * 0.85 : gA;
     for (const [f] of faces) {
       const lam = Math.max(0, f.n[0] * LIGHT[0] + f.n[1] * LIGHT[1] + f.n[2] * LIGHT[2]);
       let ink = f.kind === 0 ? 0.62 - 0.42 * lam : 0.22 - 0.14 * lam;
       ink = isSt ? Math.min(0.85, ink * 1.15 + 0.06) : ink * 0.62;
-      b.fillStyle = gray(ink * fade);
       b.beginPath(); const ix = f.i; b.moveTo(PX[ix[0]], PY[ix[0]]); for (let k = 1; k < ix.length; k++) b.lineTo(PX[ix[k]], PY[ix[k]]); b.closePath();
-      b.fill();
+      if (mode === "edges") { b.strokeStyle = gray(0.78 * fade); b.lineWidth = 2.4; b.stroke(); continue; }
+      b.fillStyle = gray(ink * fade); b.fill();
       if (isSt) {
         b.strokeStyle = gray(Math.min(1, ink + 0.35)); b.lineWidth = 2; b.stroke();
         if (f.lines) { b.strokeStyle = gray(Math.min(1, ink + 0.5)); b.lineWidth = 1.3; b.beginPath(); for (const [p, q] of f.lines) { b.moveTo(PX[p], PY[p]); b.lineTo(PX[q], PY[q]); } b.stroke(); }
       }
     }
+  };
+  for (const [bd, z] of list) if (bd && isOver(bd)) overNear.push([bd, z]);
+  for (const [bd, z] of list) {
+    if (!bd) {
+      for (const [o, oz] of overNear) drawB(o, oz, "fill");
+      b.globalAlpha = 1; drawTrain(b, tr);
+      continue;
+    }
+    if (isOver(bd)) continue;
+    drawB(bd, z, "full");
   }
+  for (const [o, oz] of overNear) drawB(o, oz, "edges");
   b.globalAlpha = 1;
   // Platz für die Zahl: das Raster läuft zur Textseite hin aus (Punkte werden kleiner bis zum Papier)
   if (wash.k > 0.003) {
@@ -437,6 +481,7 @@ const topDay = Object.entries(dayCount).sort((a, b) => b[1] - a[1])[0];
 const topDays = WEEK.filter((d) => dayCount[d] === topDay[1]); // bei Gleichstand alle
 const halts = trips.reduce((a, t) => a + t.p.halte.length - 2, 0);
 const berlin = trips.find((t) => t.p.ziel === "Berlin Südkreuz");
+const FAST = fastLines(trips), L300 = FAST.lines.filter((L) => L.v >= 300);
 const tripRow = (t, v, text, hl) => ({ label: `${short(t.from.name)} → ${short(t.to.name)}`, v, text, hl });
 const monthRows = (val, txt) => {
   const e = Object.entries(S.months).sort((a, b) => a[0] - b[0]), mx = Math.max(...e.map(([, o]) => val(o)));
@@ -469,6 +514,10 @@ const FACTS = [
   berlin && { k: "1. Mai", big: berlin.p.abfahrt, u: "Uhr", tx: "ging es los nach Berlin Südkreuz, zum 1. Mai. 536 km am Stück." },
   { k: "Erdumfang", n: (S.km / 40075) * 100, u: "%", tx: "des Wegs einmal um die Erde, nur auf Schienen.",
     rows: () => [{ label: "Einmal um die Erde", v: 40075, text: "40.075 km" }, { label: "Mein Bahnjahr", v: S.km, text: nf(S.km) + " km", hl: 1 }] },
+  { k: "Tempo 300", n: FAST.at300.length, u: `von ${S.n}`, tx: `Fahrten gingen über eine Strecke für 300 km/h, am häufigsten Nürnberg – Ingolstadt zwischen Uni und Zuhause.`,
+    rows: () => L300.map((L, i) => ({ label: L.name, v: L.trips.length, text: L.trips.length + "×", hl: i === 0 })) },
+  { k: "Schnellfahrstrecken", n: FAST.lines.length, tx: "verschiedene Strecken für 250 km/h und mehr bin ich gefahren, in Deutschland, Belgien und Frankreich.",
+    rows: () => FAST.lines.map((L) => ({ label: L.name, v: L.v, text: L.v + " km/h", hl: L.v >= 300 })) },
   { k: "Ø pro Fahrt", n: S.km / S.n, u: "km", tx: `in ${hm(S.min / S.n)}. Meine durchschnittliche Fernzugfahrt.` },
 ].filter(Boolean);
 let facts = []; // pro Durchgang gemischt, eine Zahl je Halt (beim Zurückspringen dieselbe)
@@ -492,15 +541,31 @@ function showNext(txt) {
   nextEl.classList.add("on");
 }
 let cardGen = 0;
+// am Halt: was als Nächstes kommt (die Strecke ab hier)
+function teaser(j) {
+  const x = SPEED.find((x) => Math.abs(x.s0 - stops[j].at) < 0.5 && x.v);
+  return x ? `<p class="fh-line mono">Als Nächstes · <b>bis ${x.v} km/h</b> · ${x.name}</p>` : "";
+}
+// unterwegs: Höchstgeschwindigkeit der Strecke, auf der der Zug gerade fährt
+let spdCur = null;
+function showSpeed(x) {
+  const el = $("spd");
+  if (x === spdCur) return;
+  spdCur = x;
+  if (!x) { el.classList.remove("on"); return; }
+  $("spv").textContent = x.v ?? ""; el.classList.toggle("nov", !x.v);
+  $("spn").textContent = x.name; $("spt").textContent = x.tx;
+  el.classList.remove("on", "flip"); void el.offsetWidth; el.classList.add("on", "flip");
+}
 function showCard(j) {
   const n = stops.length, last = j === n - 1, p = stops[j], my = ++cardGen;
   const time = j === 0 ? T.p.abfahrt : last ? T.p.ankunft : clock(p.s);
   const kick = j === 0 ? `Abfahrt · ${p.name}` : last ? `Endstation · ${p.name}` : `Halt ${j} von ${n - 2} · ${p.name}`;
   card.innerHTML = `<div class="fh-top mono"><span>${kick} · ${time} Uhr</span><span>${j + 1} / ${n}</span></div>${factHTML(facts[j])}
-    <div class="fh-row">${last ? `<button class="pill dark" id="again">Nochmal von vorn</button><span class="fh-hint mono">${n} Halte, ${n} Zahlen</span>` : `<button class="pill dark" id="go">${j === 0 ? "Losfahren" : "Weiterfahren"} ▸</button><span class="fh-hint mono">Leertaste</span>`}</div>`;
+    ${teaser(j)}<div class="fh-row">${last ? `<button class="pill dark" id="again">Nochmal von vorn</button><span class="fh-hint mono">${n} Halte, ${n} Zahlen</span>` : `<button class="pill dark" id="go">${j === 0 ? "Losfahren" : "Weiterfahren"} ▸</button><span class="fh-hint mono">Leertaste</span>`}</div>`;
   card.classList.remove("on"); void card.offsetWidth; card.classList.add("on");
   const g = $("go"); if (g) g.onclick = depart;
-  const a = $("again"); if (a) a.onclick = () => start();
+  const a = $("again"); if (a) a.onclick = rewind;
   // erst die Zahl, dann die Balken, dann Funken
   setTimeout(() => { if (my !== cardGen) return; const num = card.querySelector(".num[data-n]"); if (num) countUp(num); }, 260);
   setTimeout(() => { if (my !== cardGen) return; const v = card.querySelector(".fh-vis"); if (v) v.classList.add("go"); }, 700);
@@ -513,8 +578,8 @@ function showCard(j) {
 }
 // Übergang zwischen zwei Halten: die Kamera steigt auf, fliegt über die Karte und sinkt beim nächsten Bahnhof wieder
 // zum Zug. Der Zug ist im Bild immer gleich schnell: je höher die Kamera, desto mehr Strecke schafft er.
-function makePlan(a, b) {
-  const L = b - a, dur = 2.6 + 0.95 * Math.log(1 + L / 1.5), H = Math.log(clamp(L * 0.38, 0.2, 55) / 0.2);
+function makePlan(a, b, o = {}) {
+  const L = b - a, D = Math.abs(L), dur = o.dur || 2.6 + 0.95 * Math.log(1 + D / 1.5), H = Math.log(clamp(D * 0.38, 0.2, o.top || 55) / 0.2);
   const bump = (u) => sm((u - 0.13) / 0.3) * sm((0.87 - u) / 0.3);
   const env = (u) => sm(u / 0.15) * sm((1 - u) / 0.2);
   const N = 400, F = new Float64Array(N + 1);
@@ -534,7 +599,23 @@ function depart() {
   st.pt0 = performance.now();
   showNext(A.rev !== null ? ["Kopfbahnhof", "Der Zug wechselt die Richtung"] : null);
 }
-function arrive() { st.plan = null; st.j++; st.s = stops[st.j].s; showNext(null); showCard(st.j); gcTiles(st.s); }
+function arrive() {
+  const back = st.plan.back; st.plan = null;
+  st.j = back ? 0 : st.j + 1; st.s = stops[st.j].s; showNext(null); showCard(st.j); gcTiles(st.s);
+}
+// Nochmal von vorn: die Kamera steigt hoch über die Karte, die Fahrt spult rückwärts bis München zurück
+// (Linie und Punkte unten gehen nacheinander aus), unten wartet der Zug wieder am ersten Bahnsteig
+function rewind() {
+  if (st.plan) return;
+  card.classList.remove("on");
+  facts = shuffle(FACTS).slice(0, stops.length);
+  const A = stops[st.j], B = stops[0];
+  want(B.s - 1.5, B.s + 5);
+  st.plan = makePlan(A.s, B.s, { dur: 6.2, top: 140 });
+  st.plan.pre = 0.45; st.plan.back = true;
+  st.plan.next = B.name; st.plan.nk = "Zurück zum Start";
+  st.pt0 = performance.now();
+}
 function buildProg() {
   prog.innerHTML = `<div class="line"></div><div class="done" id="done"></div>` + stops.map((p, j) => `<button data-j="${j}" title="${p.name}" style="left:${(p.s / T.len) * 100}%"></button>`).join("");
   prog.querySelectorAll("button").forEach((b) => (b.onclick = () => { st.plan = null; showNext(null); jumpTo(+b.dataset.j); }));
@@ -579,7 +660,7 @@ addEventListener("keydown", (e) => {
   if (e.key !== " " && e.key !== "ArrowRight") return;
   e.preventDefault();
   if (st.plan || !card.classList.contains("on")) return;
-  if (st.intro) board(); else if (st.j >= stops.length - 1) start(); else depart();
+  if (st.intro) board(); else if (st.j >= stops.length - 1) rewind(); else depart();
 });
 
 // ---------------- Bild für Bild ----------------
@@ -605,10 +686,11 @@ function frame(now) {
       if (u >= 1) arrive();
       else {
         st.s = P.sAt(u); h = P.hAt(u);
-        if (u < 0.86) { if (!nextEl.classList.contains("on") || $("nb").textContent !== P.next) showNext(["Nächster Halt", P.next]); } else showNext(null);
+        if (u < 0.86) { if (!nextEl.classList.contains("on") || $("nb").textContent !== P.next) showNext([P.nk || "Nächster Halt", P.next]); } else showNext(null);
       }
     }
   }
+  showSpeed(st.plan && !st.plan.back && (performance.now() - st.pt0) / 1000 > st.plan.pre ? speedAt(st.s) : null);
   fk = sm(h / 2.2);
   cam.dist = 0.2 * Math.exp(h); cam.pitch = 1.1 - 0.5 * fk;
   // steht die Faktenkarte links, rückt der Zug nach rechts
@@ -631,7 +713,7 @@ function frame(now) {
     noise: LOW ? 0 : 0.05, time: now / 1000,
     shift: st.plan ? [0, 0] : [Math.sin(now / 1250) * 0.35, Math.cos(now / 1660) * 0.35],
     ss: st.plan ? 1 : 2, okey: changed ? key + Math.random() : key,
-  }, (o) => { drawMap(o, s); drawLabels(o, Math.min(st.j + (st.plan ? 1 : 0), stops.length - 1)); });
+  }, (o) => { drawMap(o, s); drawLabels(o, st.plan && st.plan.back ? 0 : Math.min(st.j + (st.plan ? 1 : 0), stops.length - 1)); });
   read.textContent = `${clock(s)} Uhr · ${nf(kmOf(s))} / ${nf(T.km)} km`;
   const dn = $("done"); if (dn) dn.style.width = clamp(s / T.len, 0, 1) * 100 + "%";
   prog.querySelectorAll("button").forEach((b, j) => { b.classList.toggle("on", stops[j].s <= s + 0.01); b.classList.toggle("now", !st.plan && j === st.j); });

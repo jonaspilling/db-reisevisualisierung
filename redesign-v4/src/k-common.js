@@ -1,5 +1,5 @@
 // Gemeinsames für die drei Konzept-Prototypen: Daten laden, abgeleitete Werte je Fahrt, Kopfleiste.
-import { loadData, nf, hm, nice } from "./data.js";
+import { loadData, nf, hm, nice, proj } from "./data.js";
 import { storyFor } from "./stories.js";
 export { nf, hm, nice, storyFor };
 
@@ -35,6 +35,29 @@ export function summary(data) {
     pendel: trips.filter((t) => t.story && t.story.tag === "Pendeln"),
     co2: { zug: (km * 26) / 1000, auto: (km * 164) / 1000, flug: (km * 290) / 1000 },
   };
+}
+// Schnellfahrstrecken (250 km/h und mehr) und welche meiner Fahrten darüber gingen. Erkannt entweder an zwei
+// aufeinanderfolgenden Halten (pair) oder daran, dass die Fahrt höchstens 3 km an einem Punkt der Strecke vorbeiführt
+// (at: lon/lat; so zählen z. B. die Fahrten über die alte Geislinger Steige nicht für Wendlingen–Ulm)
+export const LINES = [
+  { name: "Nürnberg – Ingolstadt", v: 300, at: [11.383, 48.998] },
+  { name: "Köln – Rhein/Main", v: 300, at: [7.8257, 50.4446] },
+  { name: "Erfurt – Leipzig", v: 300, pair: ["Erfurt Hbf", "Leipzig Hbf"] },
+  { name: "Brüssel – Lille (HSL 1)", v: 300, pair: ["Bruxelles-Midi", "Lille Europe"] },
+  { name: "Lüttich – Löwen (HSL 2)", v: 300, pair: ["Liège-Guillemins", "Bruxelles-Nord"] },
+  { name: "Mannheim – Stuttgart", v: 280, at: [8.9572, 48.9286] },
+  { name: "Aachen – Lüttich (HSL 3)", v: 260, pair: ["Aachen Hbf", "Liège-Guillemins"] },
+  { name: "Wendlingen – Ulm", v: 250, at: [9.755, 48.514] },
+  { name: "Köln – Düren", v: 250, pair: ["Köln Hbf", "Aachen Hbf"] },
+];
+export function fastLines(trips) {
+  const used = (t, L) => {
+    if (L.pair) { const h = t.p.halte; return h.some((n, i) => i > 0 && L.pair.includes(n) && L.pair.includes(h[i - 1]) && n !== h[i - 1]); }
+    const w = proj(L.at); return t.pts.some((p) => Math.hypot(p[0] - w[0], p[1] - w[1]) < 3);
+  };
+  const lines = LINES.map((L) => ({ ...L, trips: trips.filter((t) => used(t, L)) })).filter((L) => L.trips.length);
+  const at300 = trips.filter((t) => lines.some((L) => L.v >= 300 && L.trips.includes(t)));
+  return { lines, at300 };
 }
 // Balken-Zeilen als HTML: rows = [{ label, v, text, hl }]; die Balken wachsen, sobald ein Elternelement die Klasse "go" bekommt
 export function barsHTML(rows, max) {

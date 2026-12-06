@@ -1,10 +1,11 @@
 // Konzept D "Zahl für Zahl": eine riesige Zahl pro Bildschirm, ein klares Bild dazu, scrollen zum Weiterblättern.
-import { init, nf, hm, short, summary, barsHTML, dateLabel } from "./k-common.js";
+import { init, nf, hm, short, summary, barsHTML, dateLabel, fastLines } from "./k-common.js";
 
 const data = await init(1);
 const S = summary(data), { trips } = data;
 const app = document.getElementById("app");
 const days = Math.floor(S.hours / 24);
+const FAST = fastLines(trips);
 
 const visTime = () => {
   const rows = Math.ceil(S.hours / 24);
@@ -30,6 +31,8 @@ const SCREENS = [
     vis: () => barsHTML(S.topSt.slice(0, 6).map((s, i) => ({ label: short(s.name), v: s.visits, text: s.visits + "×", hl: i === 0 }))) },
   { label: "Tempo", num: S.kmh, unit: "km/h", title: "Fast so schnell wie die Autobahn-Richtgeschwindigkeit.", text: "Der Durchschnitt aus allen Fahrten inklusive Umstieg und Wartezeit liegt knapp darunter.",
     vis: () => barsHTML([{ label: "ICE-Höchstgeschwindigkeit", v: 300, text: "300 km/h" }, { label: "Autobahn-Richtgeschw.", v: 130, text: "130 km/h" }, { label: "Mein Durchschnitt", v: S.kmh, text: nf(S.kmh) + " km/h", hl: 1 }, { label: "Fahrrad", v: 20, text: "20 km/h" }]) },
+  { label: "Höchsttempo", num: 300, unit: "km/h", title: `Auf ${FAST.at300.length} von ${S.n} Fahrten.`, text: `So schnell darf der Zug auf den Neubaustrecken Nürnberg – Ingolstadt, Köln – Rhein/Main und Erfurt – Leipzig fahren, in Belgien ebenso. Insgesamt war ich auf ${FAST.lines.length} Strecken für 250 km/h und mehr unterwegs.`,
+    vis: () => barsHTML(FAST.lines.map((L) => ({ label: L.name, v: L.v, text: `${L.v} km/h · ${L.trips.length}×`, hl: L.v >= 300 }))) + `<p class="sn-cap">Höchstgeschwindigkeit der Strecke und wie oft ich darüber gefahren bin.</p>` },
   { label: "CO₂", num: S.co2.auto - S.co2.zug, unit: "kg CO₂ gespart", title: "So viel weniger als mit dem Auto.", text: "Dieselben Kilometer im Auto hätten 1.137 kg verursacht, im Flugzeug mehr als das Zehnfache von dem, was der Zug verursacht hat.",
     vis: () => barsHTML([{ label: "Flugzeug", v: S.co2.flug, text: nf(S.co2.flug) + " kg" }, { label: "Auto", v: S.co2.auto, text: nf(S.co2.auto) + " kg" }, { label: "Fernzug (meiner)", v: S.co2.zug, text: nf(S.co2.zug) + " kg", hl: 1 }]) + `<p class="sn-cap">Mittelwerte Umweltbundesamt 2024 je Personenkilometer.</p>` },
 ];

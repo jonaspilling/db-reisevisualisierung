@@ -272,6 +272,20 @@ html:has(.sn-page) { scroll-snap-type:y mandatory; }
 .fh-next.on { opacity:1; transform:translate(-50%,0); }
 .fh-next span { font-size:.66rem; text-transform:uppercase; color:#bbb; }
 .fh-next b { font-size:1.15rem; font-weight:500; letter-spacing:-.02em; }
+/* unterwegs: Höchstgeschwindigkeit der Strecke, auf der der Zug gerade fährt */
+.fh-spd { position:absolute; left:var(--pad); bottom:72px; z-index:5; width:min(22rem, calc(100% - 2*var(--pad))); padding:.9rem 1.1rem 1rem; background:rgba(255,255,255,.95); border-radius:14px; box-shadow:0 0 0 1px rgba(0,0,0,.08), 0 10px 30px rgba(0,0,0,.08); opacity:0; transform:translateY(10px); transition:opacity 350ms, transform 450ms cubic-bezier(.2,.8,.2,1); pointer-events:none; }
+.fh-spd.on { opacity:1; transform:none; }
+.fh-spd-k { margin:0; font-size:.62rem; text-transform:uppercase; letter-spacing:.06em; color:#6b6b6b; }
+.fh-spd-v { font-size:3.2rem; font-weight:600; letter-spacing:-.06em; line-height:.95; margin:.2rem 0 .45rem; font-variant-numeric:tabular-nums; }
+.fh-spd-v small { font-size:.32em; letter-spacing:0; margin-left:.2em; font-weight:500; }
+.fh-spd.nov .fh-spd-k, .fh-spd.nov .fh-spd-v { display:none; }
+.fh-spd-n { margin:0 0 .25rem; font-size:.98rem; font-weight:600; letter-spacing:-.01em; }
+.fh-spd-t { margin:0; font-size:.86rem; line-height:1.4; color:#333; }
+.fh-spd.flip .fh-spd-v, .fh-spd.flip .fh-spd-n, .fh-spd.flip .fh-spd-t { animation:spdIn 520ms cubic-bezier(.2,.8,.2,1) both; }
+.fh-spd.flip .fh-spd-n { animation-delay:60ms; } .fh-spd.flip .fh-spd-t { animation-delay:120ms; }
+@keyframes spdIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+.fh-line { margin:-.4rem 0 1.1rem; font-size:.7rem; text-transform:uppercase; letter-spacing:.03em; color:#444; }
+.fh-line b { color:#111; font-weight:600; }
 .fh-prog { position:absolute; left:var(--pad); right:var(--pad); bottom:24px; height:30px; z-index:4; }
 .fh-prog .line { position:absolute; left:0; right:0; top:14px; border-top:2px dotted #111; }
 .fh-prog .done { position:absolute; left:0; top:13px; height:4px; background:#111; width:0; border-radius:2px; }
@@ -293,5 +307,8 @@ html:has(.sn-page) { scroll-snap-type:y mandatory; }
   .fh-big { font-size:clamp(3.2rem,15vw,5rem); }
   .fh-tx { font-size:1rem; margin-bottom:.9rem; }
   .fh-next { top:110px; }
+  .fh-spd { bottom:64px; padding:.7rem .9rem .8rem; }
+  .fh-spd-v { font-size:2.4rem; }
+  .fh-spd-t { font-size:.8rem; }
 }
-@media (prefers-reduced-motion:reduce) { .fh-card, .fh-card > *, .fh-next { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .fh-card, .fh-card > *, .fh-next, .fh-spd { transition:none; } .fh-spd.flip * { animation:none; } }

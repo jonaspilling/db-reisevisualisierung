@@ -144,7 +144,9 @@ function snapAll(g, p) {
 
 // kürzester Weg ohne scharfe Knicke (Zustand = Knoten + Vorgänger)
 // revPt: hier darf der Zug einmal wenden, aber nur an einem Gleisende (Prellbock) bis 450 m von diesem Punkt
-function route(g, a, b, prevA, limit, revPt = null) {
+// raw: Gleise weiter als 15 m von der Strecke der Daten kosten mehr (sonst nimmt der kürzeste Weg Verbindungskurven,
+// die der Zug nicht fährt: Frankfurt Stadion). Aus nur für die bewusste Abkürzung vor dem Kopfbahnhof.
+function route(g, a, b, prevA, limit, revPt = null, raw = true) {
   const N = g.nodes, ang = (p, q, r) => {
     const ux = q[0] - p[0], uy = q[1] - p[1], vx = r[0] - q[0], vy = r[1] - q[1];
     return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1))));
@@ -159,7 +161,7 @@ function route(g, a, b, prevA, limit, revPt = null) {
     if (c > dist.get(st)) continue;
     if (c > limit) break;
     const [u, pu, rv] = st.split("|").map(Number);
-    if (b.has(u) && (!revPt || rv)) { const out = [u]; let k = st; while (from.has(k)) { k = from.get(k); out.push(+k.split("|")[0]); } return out.reverse(); }
+    if (b.has(u) && (!revPt || rv)) { const out = [u]; let k = st; while (from.has(k)) { k = from.get(k); out.push(+k.split("|")[0]); } out.reverse(); out.cost = c; return out; }
     for (const v of g.adj[u]) {
       let pen = 0, nr = rv;
       if (v === pu) {
@@ -167,7 +169,9 @@ function route(g, a, b, prevA, limit, revPt = null) {
         if (!revPt || rv || g.adj[u].size !== 1 || Math.hypot(N[u][0] - revPt[0], N[u][1] - revPt[1]) > 0.45) continue;
         nr = 1; pen = 0.1;
       } else if (pu >= 0) { const t = ang(N[pu], N[u], N[v]); if (t > MAXTURN) continue; pen = t * 0.05; }
-      const nc = c + Math.hypot(N[v][0] - N[u][0], N[v][1] - N[u][1]) + pen, ns = v + "|" + u + "|" + nr;
+      const el = Math.hypot(N[v][0] - N[u][0], N[v][1] - N[u][1]);
+      if (raw && g.dr) pen += el * 4 * Math.min(1, Math.max(0, g.dr[v] - 0.015) / 0.03);
+      const nc = c + el + pen, ns = v + "|" + u + "|" + nr;
       if (nc < (dist.get(ns) ?? Infinity)) { dist.set(ns, nc); from.set(ns, st); push(nc, ns); }
     }
   }
@@ -175,6 +179,27 @@ function route(g, a, b, prevA, limit, revPt = null) {
 }
 
 // ---------- Fenster um die Halte ----------
+// Bahnhöfe, an denen der Zug unter der Mitte der großen Halle halten soll, und die Mitte dieser Halle:
+// größtes gewölbtes Bahnsteigdach (st 2, Dachform rund) nahe am Bahnhofspunkt
+const HALL_TRACK = ["Köln Hbf"];
+function hallCenter(w) {
+  railsIn(w[0] - 0.4, w[1] - 0.4, w[0] + 0.4, w[1] + 0.4); // lädt die Kacheln in tileCache
+  let best = null;
+  for (const t of tileCache.values()) {
+    if (!t) continue;
+    const [lon0, lat0] = t.o, kx = 111320 * Math.cos(((lat0 + TY / 2) * Math.PI) / 180);
+    for (const rec of t.b) {
+      if (rec[6] !== 2 || rec[2] !== 5) continue;
+      const r = rec[7], n = r.length / 2; let A = 0, cx = 0, cy = 0;
+      for (let i = 0; i < n; i++) { const k = (i + 1) % n, c = r[2 * i] * r[2 * k + 1] - r[2 * k] * r[2 * i + 1]; A += c; cx += (r[2 * i] + r[2 * k]) * c; cy += (r[2 * i + 1] + r[2 * k + 1]) * c; }
+      if (Math.abs(A / 2) < 5000) continue;
+      const q = [(lon0 + cx / (3 * A) / kx) * K * COS0, (lat0 + cy / (3 * A) / 111320) * K];
+      if (Math.hypot(q[0] - w[0], q[1] - w[1]) > 0.35) continue;
+      if (!best || Math.abs(A) > best.A) best = { A: Math.abs(A), q };
+    }
+  }
+  return best && best.q;
+}
 const cum0 = cumOf(pts);
 let from = 0;
 const haltIdx = P.halte.map((name, j, arr) => {
@@ -204,6 +229,10 @@ for (const [i0, i1] of wins) {
   for (const [x, y] of seg) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   const g = buildGraph(railsIn(x0 - 0.3, y0 - 0.3, x1 + 0.3, y1 + 0.3));
   const sn = seg.map((p) => snapAll(g, p)); // Kandidaten je Stützpunkt
+  const scw = cumOf(seg);
+  // Abstand jedes Gleisknotens zur Strecke der Daten
+  g.dr = new Float32Array(g.nodes.length);
+  g.nodes.forEach((q, i) => { let d = Infinity; for (let k = 1; k < seg.length; k++) { const a = seg[k - 1], b = seg[k], vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / L)) : 0; d = Math.min(d, Math.hypot(a[0] + vx * t - q[0], a[1] + vy * t - q[1])); } g.dr[i] = d; });
   const zones = [];
   // Wendestellen in den Daten (Richtung 300 m davor gegen 300 m danach): von mehreren Stützpunkten dort zählt nur der
   // erste, der auf einem Gleis liegt (die anderen liegen oft hinter dem Prellbock oder auf einem fremden Gleis)
@@ -240,6 +269,11 @@ for (const [i0, i1] of wins) {
     if (!cand.length) return null;
     const dmin = Math.min(...cand.map((c) => c[1])), ends = cand.filter((c) => c[1] <= dmin + 0.2).map((c) => c[0]);
     const hl = (i) => Math.hypot(out[wb + i][0] - out[wb + i - 1][0], out[wb + i][1] - out[wb + i - 1][1]);
+    // Ausfahrt gleich bis gut 4 km hinter den Bahnhof mitbewerten: welches Bahnsteiggleis führt auf die Strecke der Daten
+    // (Frankfurt: von den nördlichen Gleisen geht es vor Stadion nur über eine Verbindungskurve, die der ICE nicht fährt)
+    let kf = kk;
+    for (let j = kk + 1; j < seg.length && scw[j] - scw[kk] < 4.5; j++) if (sn[j].length) kf = j;
+    const Bf = new Set(sn[kf]);
     const solve = (backKm) => {
       let i0 = on.length - 1, back = 0;
       for (; i0 > 0 && (back < backKm || on[i0] < 0); i0--) back += hl(i0);
@@ -247,11 +281,11 @@ for (const [i0, i1] of wins) {
       const pv = i0 > 0 && on[i0 - 1] >= 0 && g.adj[on[i0]].has(on[i0 - 1]) ? on[i0 - 1] : null;
       let best = null;
       for (const e of ends) {
-        const rin = route(g, on[i0], new Set([e]), pv, back * 1.6 + 1.5);
+        const rin = route(g, on[i0], new Set([e]), pv, back * 1.6 + 1.5, null, false);
         if (!rin) continue;
-        const rout = route(g, e, B, null, Math.hypot(seg[kk][0] - N[e][0], seg[kk][1] - N[e][1]) * 2.5 + 0.8);
+        const rout = route(g, e, Bf, null, Math.hypot(seg[kf][0] - N[e][0], seg[kf][1] - N[e][1]) * 5 + 3); // Platz für die Zusatzkosten abseits der Daten
         if (!rout) continue;
-        const len = lenOf(rin) + lenOf(rout), L = len + 3 * Math.hypot(N[e][0] - center[0], N[e][1] - center[1]); // Gleisende nah am Bahnhof bevorzugen
+        const len = lenOf(rin) + lenOf(rout), L = lenOf(rin) + rout.cost + 3 * Math.hypot(N[e][0] - center[0], N[e][1] - center[1]); // Gleisende nah am Bahnhof bevorzugen
         if (!best || L < best.L) best = { L, len, rin, rout, i0 };
         if (best) best.minLen = Math.min(best.minLen ?? Infinity, len); // kürzester Weg überhaupt (für den Vergleich unten)
       }
@@ -267,8 +301,9 @@ for (const [i0, i1] of wins) {
       if (c.minLen < had * 0.93) { console.log("Abkürzung vor dem Kopfbahnhof:", had.toFixed(2), "→", c.minLen.toFixed(2), "km"); best = c; }
     }
     if (!best) return null;
+    if (process.env.DBG) console.log("viaPlatform rout", lenOf(best.rout).toFixed(2), "max dr", Math.max(...best.rout.map((u) => g.dr[u])).toFixed(3), "kk", kk, "k0", z.k0);
     out.length = wb + best.i0 + 1; on.length = best.i0 + 1; hist = [on[best.i0]];
-    return [...best.rin, ...best.rout.slice(1)];
+    return { r: [...best.rin, ...best.rout.slice(1)], kk: kf };
   };
   // Wende, wenn der kürzeste Weg mit Wende zu lang ist: bis zum Prellbock vorfahren, dann auf dem Einfahrgleis
   // zurück, bis eine Weiche zum Ziel abzweigt
@@ -293,17 +328,51 @@ for (const [i0, i1] of wins) {
         if (!sn[kk].length) continue;
         const chord = Math.hypot(seg[kk][0] - seg[ka][0], seg[kk][1] - seg[ka][1]);
         const z = zones.find((z) => z.k0 > ka && z.k0 < kk), B = new Set(sn[kk]);
-        const r = (z ? viaPlatform(z, B, kk) : null) || route(g, cur, B, prev, chord * 2.5 + 0.8 + (z ? 1 : 0), z ? z.pt : null) || (z ? reverseOut(z, B, kk) : null) ||
+        let r = null, kkU = kk;
+        if (z) { const v = viaPlatform(z, B, kk); if (v) { r = v.r; kkU = v.kk; } }
+        r = r || route(g, cur, B, prev, chord * 2.5 + 0.8 + (z ? 1 : 0), z ? z.pt : null) || (z ? reverseOut(z, B, kk) : null) ||
           (prev !== null && !z ? route(g, cur, B, null, chord * 2.5 + 0.8) : null);
         if (r && r.length > 1) {
           for (let i = 1; i < r.length; i++) out.push(N[r[i]]);
           hist.push(...r.slice(1)); on.push(...r.slice(1));
-          prev = r[r.length - 2]; cur = r[r.length - 1]; routed++; ka = kk; k = kk + 1; done = true;
+          prev = r[r.length - 2]; cur = r[r.length - 1]; routed++; ka = kkU; k = kkU + 1; done = true;
+          if (process.env.DBG && r.some((u) => g.dr[u] > 0.025)) console.log("Abweichung", ka, kk, r.length, Math.max(...r.map((u) => g.dr[u])).toFixed(3), z ? "zone" : "");
           if (z) console.log("Wende bei", z.pt.map((v) => v.toFixed(2)).join(","), "über", r.length, "Knoten");
         }
       }
     }
     if (!done) { cur = sn[k][0] ?? null; out.push(cur !== null ? N[cur] : seg[k]); on.push(cur ?? -1); prev = null; hist = cur !== null ? [cur] : []; ka = k; k++; fallback++; }
+  }
+  // Durchgangsbahnhof mit großer Halle: das Gleis nehmen, das am nächsten unter der Mitte der Halle liegt
+  // (Köln: die Daten treffen ein Randgleis, der Zug stand dann neben dem Gewölbe statt darunter)
+  for (const name of HALL_TRACK) {
+    const w = W(name);
+    if (!seg.some((p) => Math.hypot(p[0] - w[0], p[1] - w[1]) < 0.5)) continue;
+    const hc = hallCenter(w); if (process.env.DBG) console.log("Halle", name, hc); if (!hc) continue;
+    const hl = (i) => Math.hypot(out[wb + i][0] - out[wb + i - 1][0], out[wb + i][1] - out[wb + i - 1][1]);
+    let ic = 0; for (let i = 1; i < on.length; i++) if (Math.hypot(out[wb + i][0] - hc[0], out[wb + i][1] - hc[1]) < Math.hypot(out[wb + ic][0] - hc[0], out[wb + ic][1] - hc[1])) ic = i;
+    let ia = ic, ib = ic, d = 0;
+    for (; ia > 0 && (d < 1.0 || on[ia] < 0); ia--) d += hl(ia);
+    for (d = 0; ib < on.length - 1 && (d < 1.0 || on[ib] < 0); ib++) d += hl(ib + 1);
+    if (process.env.DBG) console.log("Halle ia/ib", ia, ic, ib, on[ia], on[ib]); if (on[ia] < 0 || on[ib] < 0) continue;
+    let had = 0; for (let i = ia + 1; i <= ib; i++) had += hl(i);
+    const pv = ia > 0 && on[ia - 1] >= 0 && g.adj[on[ia]].has(on[ia - 1]) ? on[ia - 1] : null;
+    const dSeg = (r) => { let m = Infinity; for (let i = 1; i < r.length; i++) { const a = N[r[i - 1]], b = N[r[i]], vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((hc[0] - a[0]) * vx + (hc[1] - a[1]) * vy) / L)) : 0; m = Math.min(m, Math.hypot(a[0] + vx * t - hc[0], a[1] + vy * t - hc[1])); } return m; };
+    const was = dSeg(on.slice(ia, ib + 1));
+    let best = null;
+    g.nodes.forEach((q, v) => {
+      if (!near(v, hc, 0.15)) return;
+      const r1 = route(g, on[ia], new Set([v]), pv, had + 0.5, null, false); if (!r1) return;
+      const r2 = route(g, v, new Set([on[ib]]), r1.length > 1 ? r1[r1.length - 2] : pv, had + 0.5, null, false); if (!r2) return;
+      const r = [...r1, ...r2.slice(1)], len = lenOf(r);
+      if (len > had + 0.15) return; // kein Umweg
+      const dc = dSeg(r);
+      if (!best || dc < best.dc - 0.003 || (dc < best.dc + 0.003 && len < best.len)) best = { r, dc, len };
+    });
+    if (process.env.DBG) console.log("Halle best", was, best && best.dc, best && best.len, had); if (!best || best.dc > was - 0.01) continue;
+    out.splice(wb + ia + 1, ib - ia, ...best.r.slice(1).map((u) => N[u]));
+    on.splice(ia + 1, ib - ia, ...best.r.slice(1));
+    console.log(`${name}: Gleis unter der Hallenmitte (${Math.round(was * 1000)} → ${Math.round(best.dc * 1000)} m neben der Mitte)`);
   }
   last = i1 + 1;
 }
@@ -311,7 +380,55 @@ for (let i = last; i < pts.length; i++) out.push(pts[i]);
 // doppelte und fast doppelte Punkte raus
 const fin = [out[0]];
 for (const p of out) { const l = fin[fin.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.002) fin.push(p); }
-const cum = cumOf(fin);
+let cum = cumOf(fin);
+
+// Kopfbahnhof: die Gleise enden manchmal weit vor dem Empfangsgebäude (Stuttgart: seit der Baustelle von Stuttgart 21
+// gut 100 m vor dem Bonatzbau). Dort das Gleis in Fahrtrichtung bis kurz vor das Gebäude verlängern, damit der Zug am
+// Bahnhof hält; er fährt auf demselben Stück zurück.
+function buildingAhead(p, u) {
+  railsIn(p[0] - 0.4, p[1] - 0.4, p[0] + 0.4, p[1] + 0.4); // Kacheln laden
+  let best = null;
+  for (const t of tileCache.values()) {
+    if (!t) continue;
+    const [lon0, lat0] = t.o, kx = 111320 * Math.cos(((lat0 + TY / 2) * Math.PI) / 180);
+    const toW = (x, y) => [(lon0 + x / kx) * K * COS0, (lat0 + y / 111320) * K];
+    for (const rec of t.b) {
+      if (rec[6] !== 1) continue;
+      const r = rec[7], n = r.length / 2; let A = 0;
+      for (let i = 0; i < n; i++) { const k = (i + 1) % n; A += r[2 * i] * r[2 * k + 1] - r[2 * k] * r[2 * i + 1]; }
+      if (Math.abs(A / 2) < 1000) continue;
+      // steht der Prellbock schon im Gebäude (Halle als Bahnhofsgebäude erfasst, Frankfurt), zählt es nicht
+      let inside = false;
+      for (let i = 0, j = n - 1; i < n; j = i++) { const a = toW(r[2 * i], r[2 * i + 1]), b = toW(r[2 * j], r[2 * j + 1]); if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside; }
+      if (inside) continue;
+      for (let i = 0; i < n; i++) {
+        const a = toW(r[2 * i], r[2 * i + 1]), b = toW(r[2 * ((i + 1) % n)], r[2 * ((i + 1) % n) + 1]);
+        const ex = b[0] - a[0], ey = b[1] - a[1], den = u[0] * ey - u[1] * ex;
+        if (Math.abs(den) < 1e-12) continue;
+        const tt = ((a[0] - p[0]) * ey - (a[1] - p[1]) * ex) / den, ss = ((a[0] - p[0]) * u[1] - (a[1] - p[1]) * u[0]) / den;
+        if (tt > 0 && ss >= 0 && ss <= 1 && (best === null || tt < best)) best = tt;
+      }
+    }
+  }
+  return best;
+}
+{
+  const pos = (s) => { let i = 1; while (i < fin.length - 1 && cum[i] < s) i++; const k = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return [fin[i - 1][0] + (fin[i][0] - fin[i - 1][0]) * k, fin[i - 1][1] + (fin[i][1] - fin[i - 1][1]) * k]; };
+  const idx = [];
+  for (let i = 1; i < fin.length - 1; i++) {
+    const a = pos(cum[i] - 0.05), b = fin[i], c = pos(cum[i] + 0.05), ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
+    if ((ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1) < -0.6 && (!idx.length || cum[i] - cum[idx[idx.length - 1]] > 1)) idx.push(i);
+  }
+  for (const i of idx.reverse()) {
+    const a = pos(cum[i] - 0.06), b = fin[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    const hit = buildingAhead(b, u);
+    if (hit === null || hit < 0.03 || hit > 0.3) continue;
+    const e = hit - 0.012;
+    fin.splice(i + 1, 0, [b[0] + u[0] * e, b[1] + u[1] * e], [b[0], b[1]]);
+    console.log(`Kopfbahnhof: Gleis um ${Math.round(e * 1000)} m bis vor das Bahnhofsgebäude verlängert`);
+  }
+  cum = cumOf(fin);
+}
 
 // ---------- Halte: nächster Punkt, Wendepunkt am Kopfbahnhof ----------
 const posAt = (s) => { let i = 1; while (i < fin.length - 1 && cum[i] < s) i++; const k = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return [fin[i - 1][0] + (fin[i][0] - fin[i - 1][0]) * k, fin[i - 1][1] + (fin[i][1] - fin[i - 1][1]) * k]; };
@@ -338,7 +455,7 @@ function platformCenter(w) {
       for (let i = 0; i < n; i++) { const k = (i + 1) % n, c = r[2 * i] * r[2 * k + 1] - r[2 * k] * r[2 * i + 1]; A += c; cx += (r[2 * i] + r[2 * k]) * c; cy += (r[2 * i + 1] + r[2 * k + 1]) * c; }
       if (Math.abs(A / 2) < 300) continue;
       const q = [(lon0 + cx / (3 * A) / kx) * K * COS0, (lat0 + cy / (3 * A) / 111320) * K];
-      if (Math.hypot(q[0] - w[0], q[1] - w[1]) > 0.35 || dRoute(q) > 0.05) continue;
+      if (Math.hypot(q[0] - w[0], q[1] - w[1]) > 0.35 || dRoute(q) > 0.12) continue;
       sx += q[0] * Math.abs(A); sy += q[1] * Math.abs(A); sa += Math.abs(A);
     }
   }
@@ -346,7 +463,7 @@ function platformCenter(w) {
 }
 let si = 0;
 const stops = P.halte.map((name, j, arr) => {
-  const w = j > 0 && j < arr.length - 1 ? platformCenter(W(name)) : W(name);
+  const w = j > 0 && j < arr.length - 1 ? (HALL_TRACK.includes(name) && hallCenter(W(name))) || platformCenter(W(name)) : W(name);
   const moved = Math.round(Math.hypot(w[0] - W(name)[0], w[1] - W(name)[1]) * 1000);
   if (moved > 30) console.log(`  ${name}: Bahnsteigmitte ${moved} m neben dem Bahnhofspunkt`);
   let bs = 0, bd = Infinity;
