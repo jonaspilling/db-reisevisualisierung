@@ -104,7 +104,10 @@ def main():
                             keep.append(rec[:7] + [[round(v) for v in o]])
                 except Exception as ex:
                     print("  Rest nicht berechnet:", ex)
-            t["b"] = keep + [p[:8] + [1] for p in ps]
+            # nur Teile, die in einem Gebäudeumriss liegen (verwaiste Teile sind oft abgerissen oder unterirdisch,
+            # z. B. mitten im Stuttgarter Gleisfeld)
+            used = {id(p) for rec in t["b"] for p, (cx, cy) in zip(ps, cs) if xc.inside(cx, cy, rec[7])}
+            t["b"] = keep + [p[:8] + [1] for p in ps if id(p) in used]
             dirty.add(k)
         print(f"{stop['name']:<28} {len(els):4d} Teile, {n_out} Umrisse ersetzt", flush=True)
         time.sleep(2)

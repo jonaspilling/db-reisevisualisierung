@@ -375,6 +375,9 @@ export function fixHeight(rec, opts) {
       break;
     }
   }
+  // kleine Bauten ohne Höhe in OSM (Treppenhäuser, Aufzüge, Kioske auf den Bahnsteigen) stehen sonst mit der
+  // Standardhöhe von 13 m als hohe Scheiben im Gleisfeld
+  if (!boosted && !opts.keep && rec[0] === 13 && rec[1] === 0 && Math.abs(signedArea(o)) < 90) rec[0] = 3.5;
   if (!boosted && !opts.keep && rec[6] === 1 && rec[2] === 0 && rec[0] < 18 && Math.abs(signedArea(o)) > 400) rec[0] = 20;
   // Markante Bahnhofsdächer: in OSM sind viele Hallen flach erfasst. Lange, große Bahnhofsbauten bekommen
   // ein Tonnendach (Bahnsteighalle), kleine schlichte Empfangsgebäude ein Walmdach.

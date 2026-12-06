@@ -422,9 +422,11 @@ function buildingAhead(p, u) {
   for (const i of idx.reverse()) {
     const a = pos(cum[i] - 0.06), b = fin[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     const hit = buildingAhead(b, u);
-    if (hit === null || hit < 0.02 || hit > 0.3) continue;
-    // mit den Gebäudeteilen (station_parts.py) ist das nächste Gebäude die Querbahnsteighalle: knapp davor halten
-    const e = hit - 0.012;
+    if (hit === null || hit < 0.03 || hit > 0.3) continue;
+    // vor dem Empfangsgebäude (Stuttgart: Bonatzbau) liegt die rund 95 m tiefe Querbahnsteighalle; der Zug hält gut
+    // 10 m davor, nicht bis an die Mauer
+    const e = hit - 0.109;
+    if (e < 0.005) continue;
     fin.splice(i + 1, 0, [b[0] + u[0] * e, b[1] + u[1] * e], [b[0], b[1]]);
     console.log(`Kopfbahnhof: Gleis um ${Math.round(e * 1000)} m bis vor das Bahnhofsgebäude verlängert`);
   }
