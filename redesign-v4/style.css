@@ -50,7 +50,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sh-name { margin: 0; text-wrap: balance; font-size: clamp(2.2rem, 4.8vw, 4.8rem); font-weight: 500; line-height: 0.95; letter-spacing: -0.055em; text-shadow: 0 0 18px #fff, 0 0 32px #fff; }
 .map-head { position: absolute; left: var(--pad); top: calc(var(--pad) + 3.6rem); pointer-events: none; }
 .m-h1 { margin: 0; font-size: clamp(2rem, 4.6vw, 4.2rem); font-weight: 500; line-height: 0.98; letter-spacing: -0.055em; }
-.m-sub { margin: 0.8rem 0 0; max-width: 25rem; font-size: 0.7rem; line-height: 1.5; text-transform: uppercase; color: var(--ink-2); }
+.m-sub { margin: 0.8rem 0 0; max-width: 32rem; font-size: 0.76rem; line-height: 1.5; color: var(--ink-2); }
 body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
 .view-map.loading #map { cursor: progress; }
@@ -133,9 +133,9 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
   flex-direction: column;
   gap: 0.7rem;
 }
-.y-hint { margin: 0; font-size: 0.62rem; text-transform: uppercase; color: var(--ink-2); }
+.y-hint { margin: 0; font-size: 0.7rem; text-transform: uppercase; color: var(--ink-2); }
 .y-axis { flex: 1; display: grid; grid-template-columns: 2.3rem 1fr; min-height: 0; max-height: 30rem; }
-.y-months { display: flex; flex-direction: column; justify-content: space-between; font-size: 0.6rem; color: var(--ink-2); text-transform: uppercase; }
+.y-months { display: flex; flex-direction: column; justify-content: space-between; font-size: 0.7rem; color: var(--ink-2); text-transform: uppercase; }
 .y-track { position: relative; border-left: 1px solid var(--ink); cursor: pointer; }
 .y-bar {
   position: absolute; left: 0; top: calc(var(--p) * 100%); width: 100%; height: 12px; margin-top: -6px;
@@ -250,7 +250,7 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
   /* Karte */
   .map-head { top: calc(env(safe-area-inset-top) + 4.2rem); }
   .m-h1 { font-size: 2rem; }
-  .m-sub { font-size: 0.62rem; }
+  .m-sub { font-size: 0.74rem; }
   /* Fahrten als große Karten unten, seitlich wischen; Tippen startet die Fahrt */
   .year {
     top: auto; left: 0; right: 0; bottom: 0; width: auto;
@@ -258,7 +258,7 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
     gap: 0.55rem;
     background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 34%);
   }
-  .y-hint { padding: 0 16px; font-size: 0.6rem; }
+  .y-hint { padding: 0 16px; font-size: 0.7rem; }
   .y-axis { display: block; max-height: none; flex: none; }
   .y-months, .y-tag, .y-cap { display: none; }
   .y-track {
