@@ -1,7 +1,7 @@
 // Schneidet für die Zugfahrt den Bahnhof aus den Stadtdaten der Karte (data/city) aus, wo die Kacheln der Strecke
 // (data/route) zu grob sind: in Frankfurt sind die fünf Bogenhallen und das Empfangsgebäude dort nur ein flacher
 // Umriss, in den Stadtdaten dagegen einzelne Gebäudeteile aus OSM.
-// Aufruf: node redesign-v4/tools/station_city.mjs   → data/route/hbf_<Bahnhof>.json  { key, c, r, b }
+// Aufruf: node bordbistro/tools/station_city.mjs   → data/route/hbf_<Bahnhof>.json  { key, c, r, b }
 // c, r: Kreis (lokale Meter um den Bahnhof), in dem die Fahrt die Gebäude der Kacheln durch diese ersetzt.
 import fs from "node:fs";
 import path from "node:path";

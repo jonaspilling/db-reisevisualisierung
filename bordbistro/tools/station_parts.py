@@ -5,7 +5,7 @@ Schalterhallen, Turmhäuser). Die Teile kommen über die Overpass-API, je Halt i
 Stadtausschnitt (extract_city.py) ersetzen sie den Umriss, in dem sie liegen; was vom Umriss frei bleibt, bleibt
 als eigenes Gebäude stehen.
 
-Aufruf:  uv run --no-project --with shapely --with osmium python -I redesign-v4/tools/station_parts.py
+Aufruf:  uv run --no-project --with shapely --with osmium python -I bordbistro/tools/station_parts.py
              (danach ist jede geänderte Kachel mit "parts": 1 markiert;
          ein zweiter Lauf überspringt sie)
 Datensatz eines Teils: wie die anderen Gebäude, dazu als 9. Wert eine 1 (Kennzeichen "Teil": Höhe ist echt)
@@ -23,7 +23,7 @@ from shapely.ops import unary_union
 HERE = os.path.dirname(os.path.abspath(__file__))
 V4 = os.path.dirname(HERE)
 ROOT = os.path.dirname(V4)
-spec = importlib.util.spec_from_file_location("xc", os.path.join(ROOT, "redesign-v4", "tools", "extract_city.py"))
+spec = importlib.util.spec_from_file_location("xc", os.path.join(ROOT, "bordbistro", "tools", "extract_city.py"))
 xc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(xc)
 
