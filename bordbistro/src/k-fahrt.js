@@ -752,7 +752,7 @@ function showCard(j) {
 // Übergang zwischen zwei Halten: die Kamera steigt auf, fliegt über die Karte und sinkt beim nächsten Bahnhof wieder
 // zum Zug. Der Zug ist im Bild immer gleich schnell: je höher die Kamera, desto mehr Strecke schafft er.
 function makePlan(a, b, o = {}) {
-  const L = b - a, D = Math.abs(L), dur = o.dur || 1.6 * (2.6 + 0.95 * Math.log(1 + D / 1.5)), H = Math.log(clamp(D * 0.38, 0.2, o.top || 55) / 0.2);
+  const L = b - a, D = Math.abs(L), dur = o.dur || 2.1 * (2.6 + 0.95 * Math.log(1 + D / 1.5)) /* länger: Zeit zum Lesen unterwegs */, H = Math.log(clamp(D * 0.38, 0.2, o.top || 55) / 0.2);
   const bump = (u) => sm((u - 0.13) / 0.3) * sm((0.87 - u) / 0.3);
   const env = (u) => sm(u / 0.15) * sm((1 - u) / 0.2);
   const N = 400, F = new Float64Array(N + 1);

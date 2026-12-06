@@ -37,6 +37,8 @@ const stats = createStats(data, viewStats, {
   onTrip: (i) => fromStatsGo(() => map.rideFromStats(i, () => go("karte", false))),
 });
 
+// Reiterwechsel mit weicher Überblendung (View Transitions), wo der Browser es kann
+const swap = (fn) => (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches ? document.startViewTransition(fn) : fn());
 function go(next, push = true) {
   const isMap = next !== "stats";
   if (tab === "stats") statsScroll = viewStats.scrollTop;
@@ -59,12 +61,15 @@ function go(next, push = true) {
 // "Karte" setzt immer auf die normale Kartenübersicht zurück
 function plainMap() { fromStats = false; document.body.classList.remove("from-stats"); }
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
-  if (b.dataset.tab === "karte") plainMap();
-  go(b.dataset.tab);
-  if (b.dataset.tab === "karte") map.home();
+  if (b.classList.contains("on")) return;
+  swap(() => {
+    if (b.dataset.tab === "karte") plainMap();
+    go(b.dataset.tab);
+    if (b.dataset.tab === "karte") map.home();
+  });
 }));
 // Knopf oben rechts: zurück zur Statistik, an dieselbe Stelle
-document.getElementById("back-stats").addEventListener("click", () => { history.pushState(null, "", "#stats"); go("stats", false); });
+document.getElementById("back-stats").addEventListener("click", () => { history.pushState(null, "", "#stats"); swap(() => go("stats", false)); });
 // Pixel um die Maus (überall) und Pixel-Zerfall auf dem Logo
 cursorPixels();
 grain(); // feines Pixelrauschen auf der ganzen Seite
@@ -74,5 +79,5 @@ setTimeout(() => scramble(brand, 900), 300);
 document.querySelectorAll(".tabs button, .tabs a").forEach((b) => b.addEventListener("pointerenter", () => scramble(b, 360)));
 go(/^#(stats|zahlen)$/.test(location.hash) ? "stats" : "karte", false);
 // Browser-Zurück/Vor: zwischen Statistik und Karte wechseln
-addEventListener("hashchange", () => go(/^#(stats|zahlen)$/.test(location.hash) ? "stats" : "karte", false));
+addEventListener("hashchange", () => swap(() => go(/^#(stats|zahlen)$/.test(location.hash) ? "stats" : "karte", false)));
 document.body.classList.add("ready");
