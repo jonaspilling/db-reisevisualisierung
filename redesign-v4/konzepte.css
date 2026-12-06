@@ -274,14 +274,18 @@ html:has(.sn-page) { scroll-snap-type:y mandatory; }
 .fh-next span { font-size:.66rem; text-transform:uppercase; color:#bbb; }
 .fh-next b { font-size:1.15rem; font-weight:500; letter-spacing:-.02em; }
 /* unterwegs: Höchstgeschwindigkeit der Strecke, auf der der Zug gerade fährt */
-.fh-spd { position:absolute; left:var(--pad); bottom:72px; z-index:5; width:min(38rem, calc(100% - 2*var(--pad))); padding:1.6rem 2rem 1.8rem; background:rgba(255,255,255,.95); border-radius:14px; box-shadow:0 0 0 1px rgba(0,0,0,.08), 0 10px 30px rgba(0,0,0,.08); opacity:0; transform:translateY(10px); transition:opacity 350ms, transform 450ms cubic-bezier(.2,.8,.2,1); pointer-events:none; }
+/* unterwegs: an der Stelle der Faktenkarte Uhrzeit und Kilometer groß, darunter die Strecke gleich groß */
+.fh-ride { position:absolute; left:var(--pad); top:76px; width:min(40rem,48vw); z-index:5; opacity:0; pointer-events:none; transition:opacity 450ms cubic-bezier(.2,.8,.2,1); }
+.fh-ride.on { opacity:1; }
+.fh-ride-row { display:flex; gap:clamp(1.5rem,3vw,3rem); flex-wrap:wrap; margin-bottom:1.6rem; }
+.fh-ride-v { font-size:clamp(3.6rem,6.6vw,6.8rem); font-weight:600; letter-spacing:-.06em; line-height:.9; margin:.3rem 0 .3rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.fh-ride-v small { font-size:.3em; letter-spacing:-.01em; margin-left:.18em; font-weight:500; }
+.fh-ride-of { margin:0; font-size:.8rem; color:#6b6b6b; }
+.fh-spd { padding-top:1.2rem; border-top:1px solid #111; opacity:0; transform:translateY(10px); transition:opacity 350ms, transform 450ms cubic-bezier(.2,.8,.2,1); }
 .fh-spd.on { opacity:1; transform:none; }
-.fh-spd-k { margin:0; font-size:.85rem; text-transform:uppercase; letter-spacing:.06em; color:#6b6b6b; }
-.fh-spd-v { font-size:8rem; font-weight:600; letter-spacing:-.06em; line-height:.95; margin:.2rem 0 .45rem; font-variant-numeric:tabular-nums; }
-.fh-spd-v small { font-size:.32em; letter-spacing:0; margin-left:.2em; font-weight:500; }
 .fh-spd.nov .fh-spd-k, .fh-spd.nov .fh-spd-v { display:none; }
-.fh-spd-n { margin:0 0 .45rem; font-size:1.8rem; line-height:1.15; font-weight:600; letter-spacing:-.01em; }
-.fh-spd-t { margin:0; font-size:1.3rem; line-height:1.35; color:#222; }
+.fh-spd-n { margin:.2rem 0 .45rem; font-size:1.9rem; line-height:1.15; font-weight:600; letter-spacing:-.02em; }
+.fh-spd-t { margin:0; font-size:1.4rem; line-height:1.35; letter-spacing:-.01em; font-weight:500; max-width:30ch; color:#222; }
 .fh-spd.flip .fh-spd-v, .fh-spd.flip .fh-spd-n, .fh-spd.flip .fh-spd-t { animation:spdIn 520ms cubic-bezier(.2,.8,.2,1) both; }
 .fh-spd.flip .fh-spd-n { animation-delay:60ms; } .fh-spd.flip .fh-spd-t { animation-delay:120ms; }
 @keyframes spdIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
@@ -308,9 +312,12 @@ html:has(.sn-page) { scroll-snap-type:y mandatory; }
   .fh-big { font-size:clamp(4rem,19vw,6.5rem); }
   .fh-tx { font-size:1.15rem; margin-bottom:.9rem; }
   .fh-next { top:110px; }
-  .fh-spd { bottom:64px; padding:.7rem .9rem .8rem; }
-  .fh-spd-v { font-size:4.8rem; }
-  .fh-spd-n { font-size:1.3rem; }
+  .fh-ride { top:auto; bottom:64px; left:var(--pad); right:var(--pad); width:auto; }
+  .fh-ride .fh-top { margin-bottom:.6rem; }
+  .fh-ride-row { gap:1.4rem; margin-bottom:.8rem; }
+  .fh-ride-v { font-size:clamp(2.6rem,12vw,4rem); }
+  .fh-spd { padding-top:.7rem; }
+  .fh-spd-n { font-size:1.2rem; }
   .fh-spd-t { font-size:1rem; }
 }
 /* Startseite (index.html): gemeinsame Kopfzeile aus top.css schwebt über dem Bild, alles rückt darunter */
@@ -318,12 +325,27 @@ html:has(.sn-page) { scroll-snap-type:y mandatory; }
 .fh-main .fh { inset:0; }
 .fh-main .top::before { content:""; position:fixed; left:0; right:0; top:0; height:calc(var(--pad) + 74px); background:linear-gradient(#fff 60%, rgba(255,255,255,0)); z-index:-1; pointer-events:none; }
 .fh-main .fh-hud { top:calc(var(--pad) + 62px); }
-.fh-main .fh-card { top:calc(var(--pad) + 122px); }
+.fh-main .fh-card, .fh-main .fh-ride { top:calc(var(--pad) + 122px); }
 .fh-main .fh-next { top:calc(var(--pad) + 122px); }
 @media (max-width:900px) {
   .fh-main .fh-hud { top:calc(env(safe-area-inset-top) + 66px); }
   .fh-main .fh-next { top:calc(env(safe-area-inset-top) + 160px); }
-  .fh-main .fh-card { top:auto; }
+  .fh-main .fh-card, .fh-main .fh-ride { top:auto; }
 }
 @media (max-width:800px) { .fh-main .top::before { height:calc(env(safe-area-inset-top) + 72px); } }
-@media (prefers-reduced-motion:reduce) { .fh-card, .fh-card > *, .fh-next, .fh-spd { transition:none; } .fh-spd.flip * { animation:none; } }
+/* Bahnhofskopf oben rechts: wie die Überschrift am Bahnhof auf der Karte, kleiner */
+.fh-st { position:absolute; right:calc(var(--pad) - .8rem); top:16px; z-index:5; max-width:min(30rem,40vw); text-align:right; padding:.6rem .8rem .65rem; border-radius:12px; background:rgba(255,255,255,.8); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); pointer-events:none; opacity:0; transform:translateY(-8px); transition:opacity 450ms, transform 550ms cubic-bezier(.2,.8,.2,1); }
+.fh-st.on { opacity:1; transform:none; transition-delay:250ms; }
+.fh-st .sh-name { margin:0; font-size:clamp(1.7rem,2.8vw,2.8rem); font-weight:500; line-height:.95; letter-spacing:-.055em; text-wrap:balance; text-shadow:0 0 14px #fff, 0 0 26px #fff; }
+.fh-st .sh-land { margin:.35rem 0 0; font-size:clamp(.95rem,1.2vw,1.1rem); font-weight:500; letter-spacing:-.02em; text-shadow:0 0 12px #fff, 0 0 22px #fff; }
+.fh-st .sh-sub { margin:.5rem 0 0; font-size:.7rem; text-transform:uppercase; color:#555; text-shadow:0 0 10px #fff, 0 0 18px #fff; }
+.fh-main .fh-st { top:calc(var(--pad) + 62px); }
+@media (max-width:900px) {
+  .fh-st { max-width:60vw; }
+  .fh-st .sh-name { font-size:1.5rem; }
+  .fh-st .sh-land { font-size:.9rem; }
+  .fh-st .sh-sub { display:none; }
+  .fh-main .fh-st { top:calc(env(safe-area-inset-top) + 150px); }
+}
+@media (prefers-reduced-motion:reduce) { .fh-st { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .fh-card, .fh-card > *, .fh-next, .fh-spd, .fh-ride { transition:none; } .fh-spd.flip * { animation:none; } }

@@ -8,7 +8,7 @@ import { buildMesh, fixHeight, axisOf, addBoxes, canopyBoxes, addFacade } from "
 import { buildICE, CAR, GAP } from "./train.js";
 import { COS0, proj } from "./data.js";
 import { createBursts } from "./sparkle.js";
-import { init, nf, hm, short, dateLabel, summary, barsHTML, MONTHS, fastLines } from "./k-common.js";
+import { init, nf, hm, nice, short, dateLabel, summary, barsHTML, MONTHS, fastLines } from "./k-common.js";
 import { scramble } from "./cursor.js";
 
 // Startseite der V4 (index.html) oder Konzeptseite G (konzept-fahrt.html)
@@ -31,10 +31,29 @@ app.innerHTML = `<div class="fh" id="fh"><canvas id="cv"></canvas><canvas id="ov
   <div class="fh-hud"><span class="fh-trip mono" id="trip"></span><span class="fh-read mono" id="read"></span></div>
   <div class="fh-card" id="card"></div>
   <div class="fh-next" id="next"><span class="mono" id="nk"></span><b id="nb"></b></div>
-  <div class="fh-spd" id="spd"><p class="mono fh-spd-k">Höchstgeschwindigkeit</p><div class="fh-spd-v"><b id="spv"></b><small>km/h</small></div><p class="fh-spd-n" id="spn"></p><p class="fh-spd-t" id="spt"></p></div>
+  <div class="fh-ride" id="ride" aria-live="off"><div class="fh-top mono"><span id="rk"></span><span id="rn"></span></div>
+    <div class="fh-ride-row">
+      <div><p class="fh-k mono">Uhrzeit</p><div class="fh-ride-v"><b id="rclk"></b><small>Uhr</small></div></div>
+      <div><p class="fh-k mono">Gefahren</p><div class="fh-ride-v"><b id="rkm"></b><small>km</small></div><p class="fh-ride-of mono" id="rof"></p></div>
+    </div>
+    <div class="fh-spd" id="spd"><p class="fh-k mono fh-spd-k">Höchstgeschwindigkeit</p><div class="fh-ride-v fh-spd-v"><b id="spv"></b><small>km/h</small></div><p class="fh-spd-n" id="spn"></p><p class="fh-spd-t" id="spt"></p></div>
+  </div>
+  <div class="fh-st" id="sth" aria-live="polite"></div>
   <div class="fh-prog" id="prog"></div>
   <div class="fh-load mono" id="load">Lade die Strecke …</div></div>`;
 const $ = (id) => document.getElementById(id);
+const rideEl = $("ride"), sthEl = $("sth");
+// Bahnhofskopf oben rechts (wie auf der Karte, kleiner): Name, Stadt · Land, wie oft ich hier war
+const TOWN = { "München Hbf": "München", "München-Pasing": "München", "Augsburg Hbf": "Augsburg", "Ulm Hbf": "Ulm", "Stuttgart Hbf": "Stuttgart",
+  "Mannheim Hbf": "Mannheim", "Frankfurt(Main)Hbf": "Frankfurt am Main", "Frankfurt(M) Flughafen Fernbf": "Frankfurt am Main", "Köln Hbf": "Köln",
+  "Aachen Hbf": "Aachen", "Liège-Guillemins": "Lüttich · Belgien", "Bruxelles-Nord": "Brüssel · Belgien", "Bruxelles-Midi": "Brüssel · Belgien", "Lille Europe": "Lille · Frankreich" };
+function stationHead(sta) {
+  const t = TOWN[sta.name] || "", town = t.includes(" · ") ? t : `${t || nice(sta.name)} · Deutschland`;
+  const a = trips.filter((x) => x.from === sta).length, e = trips.filter((x) => x.to === sta).length, pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const d = Math.max(0, sta.visits - a - e);
+  const sub = [`${sta.visits}× hier gewesen`, a && pl(a, "Abfahrt", "Abfahrten"), e && pl(e, "Ankunft", "Ankünfte"), d && pl(d, "Durchfahrt", "Durchfahrten")].filter(Boolean).join(" · ");
+  sthEl.innerHTML = `<h2 class="sh-name">${nice(sta.name)}</h2><p class="sh-land">${town}</p><p class="mono sh-sub">${sub}</p>`;
+}
 const cv = $("cv"), ov = $("ov"), card = $("card"), prog = $("prog"), read = $("read"), nextEl = $("next"), loadEl = $("load");
 const bursts = createBursts();
 
@@ -640,6 +659,7 @@ function showSpeed(x) {
 function showCard(j) {
   const n = stops.length, last = j === n - 1, p = stops[j], my = ++cardGen;
   const time = j === 0 ? T.p.abfahrt : last ? T.p.ankunft : clock(p.s);
+  stationHead(p.sta);
   const kick = j === 0 ? `Abfahrt · ${p.name}` : last ? `Endstation · ${p.name}` : `Halt ${j} von ${n - 2} · ${p.name}`;
   card.innerHTML = `<div class="fh-top mono"><span>${kick} · ${time} Uhr</span><span>${j + 1} / ${n}</span></div>${factHTML(facts[j])}
     ${teaser(j)}<div class="fh-row">${last ? `<a class="pill dark" href="${MAP_URL}">Alle Fahrten auf der Karte ▸</a><button class="pill" id="again">Nochmal von vorn</button>` : `<button class="pill dark" id="go">${j === 0 ? "Losfahren" : "Weiterfahren"} ▸</button><span class="fh-hint mono">Leertaste</span>`}</div>`;
@@ -766,23 +786,32 @@ function frame(now) {
       if (u >= 1) arrive();
       else {
         st.s = P.sAt(u); h = P.hAt(u);
-        if (u < 0.86) { if (!nextEl.classList.contains("on") || $("nb").textContent !== P.next) showNext([P.nk || "Nächster Halt", P.next]); } else showNext(null);
+        if (u < 0.86 && P.back) { if (!nextEl.classList.contains("on") || $("nb").textContent !== P.next) showNext([P.nk || "Nächster Halt", P.next]); } else showNext(null);
       }
     }
   }
-  showSpeed(st.plan && !st.plan.back && (performance.now() - st.pt0) / 1000 > st.plan.pre ? speedAt(st.s) : null);
+  // unterwegs: Panel mit Uhrzeit, Kilometern und der Strecke, auf der der Zug gerade fährt (an der Stelle der Faktenkarte)
+  const riding = !!(st.plan && !st.plan.back && (performance.now() - st.pt0) / 1000 > st.plan.pre);
+  showSpeed(riding ? speedAt(st.s) : null);
+  rideEl.classList.toggle("on", riding);
+  sthEl.classList.toggle("on", card.classList.contains("on") && !st.intro);
+  if (riding) {
+    $("rk").textContent = `Unterwegs · Nächster Halt ${st.plan.next}`; $("rn").textContent = `${st.j + 1} → ${st.j + 2} / ${stops.length}`;
+    $("rclk").textContent = clock(st.s); $("rkm").textContent = nf(kmOf(st.s)); $("rof").textContent = `von ${nf(T.km)} km`;
+  }
   fk = sm(h / 2.2);
   cam.dist = 0.2 * Math.exp(h); cam.pitch = 1.1 - 0.5 * fk;
   // steht die Faktenkarte links, rückt der Zug nach rechts
-  const oxT = card.classList.contains("on") && W >= 900 ? Math.min(W * 0.2, 380) : 0;
+  const panel = card.classList.contains("on") ? card : riding ? rideEl : null;
+  const oxT = panel && W >= 900 ? Math.min(W * 0.2, 380) : 0;
   ox += (oxT - ox) * (1 - Math.exp(-dt * 3));
-  const hyT = card.classList.contains("on") && W < 900 ? 0.3 : 0.56;
+  const hyT = panel && W < 900 ? 0.3 : 0.56;
   hyf += (hyT - hyf) * (1 - Math.exp(-dt * 3));
   // das Raster weicht dem Text: Kante des Texts messen, Stärke weich nachführen
-  const on = card.classList.contains("on");
+  const on = !!panel;
   wash.k += ((on ? 1 : 0) - wash.k) * (1 - Math.exp(-dt * (on ? 4 : 6)));
   if (wash.k < 0.003) wash.k = 0;
-  if (on) { const r = card.getBoundingClientRect(), f = cv.getBoundingClientRect(); wash.x = r.right - f.left; wash.y = r.top - f.top; }
+  if (on) { const r = panel.getBoundingClientRect(), f = cv.getBoundingClientRect(); wash.x = r.right - f.left; wash.y = r.top - f.top; }
   const s = st.s, sHead = s + HALF;
   follow(sHead, dt);
   setup();
