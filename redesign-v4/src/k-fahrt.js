@@ -289,16 +289,16 @@ function drawScene(b, sHead) {
   // Wald: dunkle Flächen; Wasser: hell mit Rand; Flüsse
   b.fillStyle = gray(0.16);
   b.beginPath(); for (const t of vis) for (const g of t.f) pathPoly(b, g); b.fill();
-  b.fillStyle = gray(0.05); b.strokeStyle = gray(0.32); b.lineWidth = 1.2;
-  b.beginPath(); for (const t of vis) for (const g of t.w) pathPoly(b, g); b.fill(); b.stroke();
-  b.strokeStyle = gray(0.3); b.lineWidth = 3;
+  b.fillStyle = gray(0.07);
+  b.beginPath(); for (const t of vis) for (const g of t.w) pathPoly(b, g); b.fill();
+  b.strokeStyle = gray(0.12); b.lineWidth = 3;
   b.beginPath(); for (const t of vis) for (const g of t.wl) pathLine(b, g); b.stroke();
   // Straßen und andere Gleise
-  b.strokeStyle = gray(0.2); b.lineWidth = 4;
-  b.beginPath(); for (const t of vis) for (const r of t.r) if (r.cls >= 3) pathLine(b, r.g); b.stroke();
-  b.lineWidth = 2;
-  b.beginPath(); for (const t of vis) for (const r of t.r) if (r.cls < 3) pathLine(b, r.g); b.stroke();
-  b.strokeStyle = gray(0.4); b.lineWidth = 1.4;
+  b.strokeStyle = gray(0.16); b.lineWidth = 6;
+  b.beginPath(); for (const t of vis) for (const r of t.r) if (r.cls >= 2) pathLine(b, r.g); b.stroke();
+  b.lineWidth = 3;
+  b.beginPath(); for (const t of vis) for (const r of t.r) if (r.cls < 2) pathLine(b, r.g); b.stroke();
+  b.strokeStyle = gray(0.42); b.lineWidth = 1.6;
   b.beginPath(); for (const t of vis) for (const g of t.rl) pathLine(b, g); b.stroke();
   // meine Strecke: breiter Schein, darin das Gleis
   const g = [];
@@ -344,7 +344,7 @@ function drawScene(b, sHead) {
       let ink = f.kind === 0 ? 0.62 - 0.42 * lam : 0.22 - 0.14 * lam;
       ink = isSt ? Math.min(0.85, ink * 1.15 + 0.06) : ink * 0.62;
       b.beginPath(); const ix = f.i; b.moveTo(PX[ix[0]], PY[ix[0]]); for (let k = 1; k < ix.length; k++) b.lineTo(PX[ix[k]], PY[ix[k]]); b.closePath();
-      if (mode === "edges") { b.strokeStyle = gray(0.78 * fade); b.lineWidth = 2.4; b.stroke(); continue; }
+      if (mode === "edges") { b.strokeStyle = gray(0.7 * fade); b.lineWidth = 1.6; b.stroke(); continue; }
       b.fillStyle = gray(ink * fade); b.fill();
       if (isSt) {
         b.strokeStyle = gray(Math.min(1, ink + 0.35)); b.lineWidth = 2; b.stroke();
@@ -694,7 +694,7 @@ function frame(now) {
   fk = sm(h / 2.2);
   cam.dist = 0.2 * Math.exp(h); cam.pitch = 1.1 - 0.5 * fk;
   // steht die Faktenkarte links, rückt der Zug nach rechts
-  const oxT = card.classList.contains("on") && W >= 900 ? Math.min(W * 0.17, 300) : 0;
+  const oxT = card.classList.contains("on") && W >= 900 ? Math.min(W * 0.2, 380) : 0;
   ox += (oxT - ox) * (1 - Math.exp(-dt * 3));
   const hyT = card.classList.contains("on") && W < 900 ? 0.3 : 0.56;
   hyf += (hyT - hyf) * (1 - Math.exp(-dt * 3));
