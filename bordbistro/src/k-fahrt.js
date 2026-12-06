@@ -58,7 +58,7 @@ const cv = $("cv"), ov = $("ov"), card = $("card"), prog = $("prog"), read = $("
 const bursts = createBursts();
 
 // ---------------- Kamera (wie auf der Karte) ----------------
-const ht = new Halftone(cv, ov, { cell: LOW ? 4.5 : 3, maxDpr: LOW ? 1 : 1.5 });
+const ht = new Halftone(cv, ov, { cell: LOW ? 4.5 : 2.8, maxDpr: LOW ? 1 : 2 });
 let W = 0, H = 0, FOC = 1;
 const cam = { tx: 0, ty: 0, tz: 0.003, dist: 0.2, pitch: 1.1, bearing: 0 };
 let cb, sb, cp, sp, Cy, Cz, camX, camY, camZ;
@@ -834,7 +834,10 @@ function frame(now) {
   }
   fk = sm(h / 2.2);
   // große Bahnhöfe beim Halt etwas weiter weg, damit alle Hallen und das Empfangsgebäude ins Bild passen
-  const zT = !st.plan && !st.intro ? Math.log(STOP_ZOOM[stops[st.j]?.sta.key] || 1) : 0;
+  // am Bahnhof (auch beim Start) etwas weiter heraus, damit im Bildausschnitt rechts mehr vom Bahnhof zu sehen ist;
+  // auf niedrigeren Bildschirmen (Laptop) noch etwas mehr
+  const stopBase = 1.3 * Math.min(1.25, Math.max(1, 1080 / H));
+  const zT = !st.plan ? Math.log(stopBase * (st.intro ? 1 : STOP_ZOOM[stops[st.j]?.sta.key] || 1)) : 0;
   stopZ += (zT - stopZ) * (1 - Math.exp(-dt * 1.6));
   cam.dist = 0.2 * Math.exp(h + stopZ); cam.pitch = 1.1 - 0.5 * fk;
   // steht die Faktenkarte links, rückt der Zug nach rechts
