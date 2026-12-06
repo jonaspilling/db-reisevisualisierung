@@ -2,6 +2,11 @@
 
 Interaktive Visualisierung meiner Bahnreisen und Streckenverläufe (Uni-Projekt).
 
+## Versionen
+- **Hauptseite = V4** (Ordner `redesign-v4`, Start lokal: `cd redesign-v4`, `npm install`, `npm run dev`, Port 5177). Auf GitHub Pages im Hauptpfad.
+- **V2 = bisherige Hauptseite** (Wurzelverzeichnis dieses Projekts, siehe unten). Auf GitHub Pages unter `/v2/`.
+- Frühere Entwürfe (V2-/V3-Redesign) sind aus dem Projekt entfernt, die Git-Geschichte und der Branch `perf-adaptive-quality` enthalten sie weiterhin.
+
 ## Features
 - Weiss-rote Website (DB-Rot), Hash-Routing, läuft auf jedem Webspace: Karte, Statistik, Projekt
 - Startseite: feste 3D-Karte (MapLibre), nur 2D/3D umschaltbar. Einzelne Linien zeigen mit Höhe und Farbe (Hell- bis Dunkelrot), wie oft eine Strecke gefahren wurde

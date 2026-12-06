@@ -26,15 +26,17 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      # Redesign V4 zusätzlich unter /v4/ (die alte Seite bleibt im Hauptpfad)
-      - name: Build V4
+      # Hauptseite ist die V4 (Ordner redesign-v4); die bisherige Hauptseite liegt unter /v2/
+      - name: Build V4 (Hauptseite)
         run: |
           cd redesign-v4
           npm ci
-          npx vite build --outDir ../dist/v4 --emptyOutDir
-          cp -r data ../dist/v4/data
+          npx vite build --outDir ../dist --emptyOutDir
+          cp -r data ../dist/data
+      - name: Build V2 (bisherige Hauptseite) unter /v2/
+        run: |
+          npm ci
+          npx vite build --outDir dist/v2
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
