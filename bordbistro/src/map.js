@@ -23,12 +23,11 @@ const SPOT = {
   "München Hbf": { c: [40, 0], r: 200, rect: [-125, -105, 206, 100], all: true, cam: [258, 64], door: [198, 56], city: "München", halls: false, lanterns: true },
   // Südkreuz: oben die Ringbahn (Ost-West) unter einer flachen gläsernen Tonnenhalle, unten die Fernbahn (Nord-Süd)
   // unter langen Bahnsteigdächern auf Stützen; hervorgehoben werden nur die Bahnhofsteile (nicht die Bürobauten daneben)
-  "Berlin Südkreuz": { through: true, c: [25, 60], r: 175, cam: [150, -64], door: [66, -26], city: "Berlin", halls: false, hips: false,
+  "Berlin Südkreuz": { through: true, stopShift: 80, c: [25, 60], r: 175, cam: [150, -64], door: [66, -26], city: "Berlin", halls: false, hips: false,
     shape: [
       { c: [1, 71], r: 25, rect: true, h: 25, mh: 9, roof: 5, rise: 0.2, st: 1 }, // Ringbahnhalle auf der Brücke über der Fernbahn
       { c: [32, 150], r: 30, h: 8.5, st: 2 }, // Bahnsteigdach Fernbahn Nord
       { c: [-42, 148], r: 30, h: 8.5, st: 2 }, // Bahnsteigdach Fernbahn Nordwest
-      { c: [40, -26], r: 30, h: 8.5, st: 2 }, // Bahnsteigdach Fernbahn Süd
     ],
     // zwischen Nord- und Süddach läuft das Bahnsteigdach unter der Ringbahnhalle durch (in OSM nicht erfasst)
     add: [{ ring: [5, 35, 68, 35, 68, 128, 5, 128], h: 8.5, st: 2 }] },
@@ -939,12 +938,14 @@ export function createMap(data, el) {
     // und Ankunft mit seiner Mitte am Bahnhof
     const trainLen = (ICE.length * (CAR + GAP) - GAP) / 1000;
     const thruFrom = !!SPOT[t.from.key]?.through, thruTo = !!SPOT[t.to.key]?.through;
-    ride = { t, s: thruFrom ? trainLen / 2 : 0.17 };
+    // stopShift (m): wo die Bahnsteige weiter in Fahrtrichtung liegen als der Stationspunkt (Südkreuz: Ringbahnhalle)
+    const shF = (SPOT[t.from.key]?.stopShift || 0) / 1000, shT = (SPOT[t.to.key]?.stopShift || 0) / 1000;
+    ride = { t, s: thruFrom ? trainLen / 2 - shF : 0.17 };
     mode = "ride";
     focus = null; focusK = 0;
     mark();
     const L = t.len, s0 = ride.s, s1 = s0 + 0.57, s2 = s1 + 1.0, sB = Math.max(s2, L - 1.6);
-    const sEnd = thruTo ? L + trainLen / 2 : L - 0.03, sC = Math.max(sEnd - 0.57, sB + 0.05);
+    const sEnd = thruTo ? L + trainLen / 2 + shT : L - 0.03, sC = Math.max(sEnd - 0.57, sB + 0.05);
     const fr = frameBox(t.bbox, 0.45, 0.5, 0.42);
     const at = (s) => { ride.s = s; liveCard(t, s / L); };
     // aus der Karte: erst kurz am Startbahnhof stehen (Stadt baut sich auf, oben steht, wo man losfährt),

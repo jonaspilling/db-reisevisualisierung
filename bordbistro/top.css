@@ -41,3 +41,18 @@
   .tabs button, .tabs a { padding: 0.6rem 0.95rem; min-height: 40px; }
   .brand { min-height: 40px; }
 }
+
+/* Seitenwechsel (Fahrt · Karte · Stats): weiche Überblendung statt hartem Sprung, auch zwischen den beiden Seiten.
+   Die Kopfzeile bleibt stehen, die schwarze Pille gleitet zum neuen Reiter. */
+@view-transition { navigation: auto; }
+.top { view-transition-name: kopf; }
+.tabs .on { view-transition-name: reiter; }
+::view-transition-old(root) { animation: vt-aus 200ms cubic-bezier(0.4, 0, 1, 1) both; }
+::view-transition-new(root) { animation: vt-ein 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both; }
+::view-transition-group(reiter) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(kopf), ::view-transition-new(kopf) { animation: none; mix-blend-mode: normal; }
+@keyframes vt-aus { to { opacity: 0; } }
+@keyframes vt-ein { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
