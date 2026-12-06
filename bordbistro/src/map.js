@@ -9,7 +9,8 @@ import { buildICE, CAR, GAP } from "./train.js";
 import { storyFor } from "./stories.js";
 
 // Lo-Fi für Handys und schwache Geräte: gröberes Raster, kein Glitzern, weniger Gebäude
-export const LOW = matchMedia("(pointer: coarse)").matches || innerWidth < 760; // Handy; die Punktgröße passt sich sonst der gemessenen Rechenzeit an (halftone.js)
+// Handy-Sparmodus nur ohne Maus/Trackpad (Laptops mit Touchscreen melden sonst auch einen groben Zeiger)
+export const LOW = (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches) || innerWidth < 760; // Handy; die Punktgröße passt sich sonst der gemessenen Rechenzeit an (halftone.js)
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -1346,7 +1347,7 @@ export function createMap(data, el) {
   const cancelClear = () => { clearTimeout(clearTimer); clearTimer = 0; };
   el.canvas.addEventListener("pointerdown", (e) => { lastInput = performance.now(); drag = { x: e.clientX, y: e.clientY, moved: 0 }; });
   el.canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "mouse") { lens.tx = e.clientX; lens.ty = e.clientY; if (!lens.on) { lens.on = true; lens.x = e.clientX; lens.y = e.clientY; } need(); }
+    if (e.pointerType === "mouse" || e.pointerType === "pen") { lens.tx = e.clientX; lens.ty = e.clientY; if (!lens.on) { lens.on = true; lens.x = e.clientX; lens.y = e.clientY; } need(); }
     if (drag) { drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
     // außerhalb der Übersicht ist der Hintergrund nicht klickbar: normaler Mauszeiger
     if (mode !== "map" || fly || seq) { el.canvas.style.cursor = ""; return; }
@@ -1357,7 +1358,7 @@ export function createMap(data, el) {
       el.tip.innerHTML = `<b>${s.name}</b><span>${s.visits}× dort · ${s.thru.size} Fahrten${SPOT[s.key] ? " · Klick: hinein" : ""}</span>`;
       el.tip.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 14}px)`;
     }
-    const nos = s || e.pointerType !== "mouse" ? null : pickSeg(e.clientX, e.clientY);
+    const nos = s || (e.pointerType !== "mouse" && e.pointerType !== "pen") ? null : pickSeg(e.clientX, e.clientY);
     if (nos) {
       cancelClear();
       const key = nos.join();

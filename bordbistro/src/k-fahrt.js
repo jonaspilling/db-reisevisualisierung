@@ -22,7 +22,7 @@ if (MAIN) {
 }
 const { trips, stations } = data;
 const S = summary(data);
-const LOW = matchMedia("(pointer: coarse)").matches; // Handy; die Punktgröße passt sich sonst der gemessenen Rechenzeit an (halftone.js)
+const LOW = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches; // nur ohne Maus/Trackpad // Handy; die Punktgröße passt sich sonst der gemessenen Rechenzeit an (halftone.js)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
