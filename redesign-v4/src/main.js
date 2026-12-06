@@ -1,4 +1,4 @@
-// Bordbistro V4: zwei Tabs, "Karte" (Punktraster-Karte mit 3D-Bahnhöfen) und "Stats" (interaktive Statistiken).
+// Bordbistro V4, zweite Seite (karte.html): zwei Tabs, "Karte" (Punktraster-Karte mit 3D-Bahnhöfen) und "Stats" (interaktive Statistiken).
 import { loadData } from "./data.js";
 import { createMap } from "./map.js";
 import { createStats } from "./stats.js";
@@ -63,8 +63,6 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   go(b.dataset.tab);
   if (b.dataset.tab === "karte") map.home();
 }));
-// Logo: immer zurück zur Kartenübersicht
-document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); plainMap(); go("karte"); map.home(); });
 // Knopf oben rechts: zurück zur Statistik, an dieselbe Stelle
 document.getElementById("back-stats").addEventListener("click", () => { history.pushState(null, "", "#stats"); go("stats", false); });
 // Pixel um die Maus (überall) und Pixel-Zerfall auf dem Logo
@@ -73,7 +71,7 @@ grain(); // feines Pixelrauschen auf der ganzen Seite
 const brand = document.querySelector(".brand");
 brand.addEventListener("pointerenter", () => scramble(brand));
 setTimeout(() => scramble(brand, 900), 300);
-document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("pointerenter", () => scramble(b, 360)));
+document.querySelectorAll(".tabs button, .tabs a").forEach((b) => b.addEventListener("pointerenter", () => scramble(b, 360)));
 go(/^#(stats|zahlen)$/.test(location.hash) ? "stats" : "karte", false);
 // Browser-Zurück/Vor: zwischen Statistik und Karte wechseln
 addEventListener("hashchange", () => go(/^#(stats|zahlen)$/.test(location.hash) ? "stats" : "karte", false));

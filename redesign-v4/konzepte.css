@@ -244,7 +244,7 @@ html:has(.sn-page) { scroll-snap-type:y mandatory; }
 .fh-trip { font-size:.72rem; text-transform:uppercase; letter-spacing:.04em; padding:.55rem .9rem; border-radius:99px; background:#111; color:#fff; }
 .fh-read { font-size:.72rem; padding:.55rem .9rem; border-radius:99px; background:rgba(255,255,255,.94); box-shadow:0 0 0 1px rgba(0,0,0,.06); font-variant-numeric:tabular-nums; }
 /* Die Zahl steht direkt im Bild: kein Kasten, das Punktraster läuft dahinter zum Papier aus (k-fahrt.js, wash) */
-.fh-card { position:absolute; left:var(--pad); top:76px; width:min(40rem,48vw); max-height:calc(100% - 140px); overflow:auto; padding:.2rem 0 1rem; z-index:5; opacity:0; pointer-events:none; transition:opacity 450ms cubic-bezier(.2,.8,.2,1); scrollbar-width:none; }
+.fh-card { position:absolute; left:var(--pad); top:76px; width:min(40rem,48vw); overflow:visible; padding:.2rem 0 1rem; z-index:5; opacity:0; pointer-events:none; transition:opacity 450ms cubic-bezier(.2,.8,.2,1); scrollbar-width:none; }
 .fh-card.on { opacity:1; pointer-events:auto; }
 .fh-top { display:flex; justify-content:space-between; gap:1rem; font-size:.66rem; text-transform:uppercase; color:#6b6b6b; padding-bottom:.8rem; margin-bottom:1.2rem; border-bottom:1px solid #111; }
 .fh-k { margin:0; font-size:.95rem; text-transform:uppercase; letter-spacing:.06em; }
@@ -266,6 +266,7 @@ html:has(.sn-page) { scroll-snap-type:y mandatory; }
 .fh-row { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; }
 .fh-row .pill { padding:.7rem 1.3rem; border-radius:99px; border:1px solid #c4c4c4; font-family:var(--font); font-size:.9rem; font-weight:500; }
 .fh-row .pill.dark { border-color:#111; }
+.fh-row a.pill { text-decoration:none; display:inline-flex; align-items:center; }
 .fh-hint { font-size:.66rem; color:#6b6b6b; text-transform:uppercase; }
 /* unterwegs: nächster Halt (bzw. Wende am Kopfbahnhof) */
 .fh-next { position:absolute; left:50%; top:76px; z-index:6; display:flex; gap:.7rem; align-items:baseline; background:#111; color:#fff; padding:.75rem 1.3rem; border-radius:99px; opacity:0; transform:translate(-50%,-10px); transition:opacity 350ms, transform 450ms cubic-bezier(.2,.8,.2,1); pointer-events:none; white-space:nowrap; }
@@ -312,4 +313,17 @@ html:has(.sn-page) { scroll-snap-type:y mandatory; }
   .fh-spd-n { font-size:1.3rem; }
   .fh-spd-t { font-size:1rem; }
 }
+/* Startseite (index.html): gemeinsame Kopfzeile aus top.css schwebt über dem Bild, alles rückt darunter */
+.fh-main { --pad:clamp(16px,2.6vw,40px); }
+.fh-main .fh { inset:0; }
+.fh-main .top::before { content:""; position:fixed; left:0; right:0; top:0; height:calc(var(--pad) + 74px); background:linear-gradient(#fff 60%, rgba(255,255,255,0)); z-index:-1; pointer-events:none; }
+.fh-main .fh-hud { top:calc(var(--pad) + 62px); }
+.fh-main .fh-card { top:calc(var(--pad) + 122px); }
+.fh-main .fh-next { top:calc(var(--pad) + 122px); }
+@media (max-width:900px) {
+  .fh-main .fh-hud { top:calc(env(safe-area-inset-top) + 66px); }
+  .fh-main .fh-next { top:calc(env(safe-area-inset-top) + 160px); }
+  .fh-main .fh-card { top:auto; }
+}
+@media (max-width:800px) { .fh-main .top::before { height:calc(env(safe-area-inset-top) + 72px); } }
 @media (prefers-reduced-motion:reduce) { .fh-card, .fh-card > *, .fh-next, .fh-spd { transition:none; } .fh-spd.flip * { animation:none; } }

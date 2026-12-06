@@ -9,8 +9,17 @@ import { buildICE, CAR, GAP } from "./train.js";
 import { COS0, proj } from "./data.js";
 import { createBursts } from "./sparkle.js";
 import { init, nf, hm, short, dateLabel, summary, barsHTML, MONTHS, fastLines } from "./k-common.js";
+import { scramble } from "./cursor.js";
 
-const data = await init(4);
+// Startseite der V4 (index.html) oder Konzeptseite G (konzept-fahrt.html)
+const MAIN = document.body.classList.contains("fh-main");
+const data = await init(MAIN ? -1 : 4);
+const MAP_URL = MAIN ? "karte.html#karte" : "index.html";
+if (MAIN) {
+  const brand = document.querySelector(".brand");
+  brand.addEventListener("pointerenter", () => scramble(brand));
+  document.querySelectorAll(".tabs a").forEach((a) => a.addEventListener("pointerenter", () => scramble(a, 360)));
+}
 const { trips, stations } = data;
 const S = summary(data);
 const LOW = matchMedia("(pointer: coarse)").matches || (navigator.hardwareConcurrency || 8) <= 4;
@@ -540,6 +549,23 @@ function showNext(txt) {
   $("nk").textContent = txt[0]; $("nb").textContent = txt[1];
   nextEl.classList.add("on");
 }
+// Die Zahlenkarte darf nie aus dem Bild ragen: mit der Endzahl messen und bei Bedarf kleiner zoomen
+function fitCard() {
+  card.style.zoom = 1;
+  const num = card.querySelector(".num[data-n]"), keep = num && num.textContent;
+  if (num) num.textContent = nf(+num.dataset.n, +num.dataset.dec);
+  const r = card.getBoundingClientRect(), f = cv.getBoundingClientRect();
+  const mobile = W < 900;
+  const availH = mobile ? f.height * 0.62 : f.bottom - r.top - 70; // unten: Leiste mit den Halten
+  const big = card.querySelector(".fh-big");
+  // Breite der großen Zeile selbst messen (sie bricht nie um und läuft sonst unbemerkt über den Rand)
+  let needW = r.width;
+  if (big) { big.style.display = 'inline-block'; needW = Math.max(needW, big.getBoundingClientRect().width); big.style.display = ''; }
+  const k = Math.min(1, availH / card.scrollHeight, (mobile ? r.width : Math.min(f.width * 0.5, r.width + 40)) / needW);
+  if (num) num.textContent = keep;
+  card.style.zoom = k < 1 ? Math.max(0.5, k * 0.98) : 1;
+}
+addEventListener("resize", () => { if (card.classList.contains("on")) fitCard(); });
 let cardGen = 0;
 // am Halt: was als Nächstes kommt (die Strecke ab hier)
 function teaser(j) {
@@ -562,8 +588,8 @@ function showCard(j) {
   const time = j === 0 ? T.p.abfahrt : last ? T.p.ankunft : clock(p.s);
   const kick = j === 0 ? `Abfahrt · ${p.name}` : last ? `Endstation · ${p.name}` : `Halt ${j} von ${n - 2} · ${p.name}`;
   card.innerHTML = `<div class="fh-top mono"><span>${kick} · ${time} Uhr</span><span>${j + 1} / ${n}</span></div>${factHTML(facts[j])}
-    ${teaser(j)}<div class="fh-row">${last ? `<button class="pill dark" id="again">Nochmal von vorn</button><span class="fh-hint mono">${n} Halte, ${n} Zahlen</span>` : `<button class="pill dark" id="go">${j === 0 ? "Losfahren" : "Weiterfahren"} ▸</button><span class="fh-hint mono">Leertaste</span>`}</div>`;
-  card.classList.remove("on"); void card.offsetWidth; card.classList.add("on");
+    ${teaser(j)}<div class="fh-row">${last ? `<a class="pill dark" href="${MAP_URL}">Alle Fahrten auf der Karte ▸</a><button class="pill" id="again">Nochmal von vorn</button>` : `<button class="pill dark" id="go">${j === 0 ? "Losfahren" : "Weiterfahren"} ▸</button><span class="fh-hint mono">Leertaste</span>`}</div>`;
+  card.classList.remove("on"); fitCard(); void card.offsetWidth; card.classList.add("on");
   const g = $("go"); if (g) g.onclick = depart;
   const a = $("again"); if (a) a.onclick = rewind;
   // erst die Zahl, dann die Balken, dann Funken
@@ -579,7 +605,7 @@ function showCard(j) {
 // Übergang zwischen zwei Halten: die Kamera steigt auf, fliegt über die Karte und sinkt beim nächsten Bahnhof wieder
 // zum Zug. Der Zug ist im Bild immer gleich schnell: je höher die Kamera, desto mehr Strecke schafft er.
 function makePlan(a, b, o = {}) {
-  const L = b - a, D = Math.abs(L), dur = o.dur || 1.35 * (2.6 + 0.95 * Math.log(1 + D / 1.5)), H = Math.log(clamp(D * 0.38, 0.2, o.top || 55) / 0.2);
+  const L = b - a, D = Math.abs(L), dur = o.dur || 1.6 * (2.6 + 0.95 * Math.log(1 + D / 1.5)), H = Math.log(clamp(D * 0.38, 0.2, o.top || 55) / 0.2);
   const bump = (u) => sm((u - 0.13) / 0.3) * sm((0.87 - u) / 0.3);
   const env = (u) => sm(u / 0.15) * sm((1 - u) / 0.2);
   const N = 400, F = new Float64Array(N + 1);
@@ -645,8 +671,8 @@ function showIntro() {
       <li><span><b>Weiterfahren</b> mit dem Knopf oder der Leertaste. Unterwegs steigt die Kamera auf und zeigt die Strecke auf der Karte.</span></li>
       <li><span><b>Springen</b> kannst du jederzeit über die Punkte unten.</span></li>
     </ol>
-    <div class="fh-row"><button class="pill dark" id="board">Einsteigen ▸</button><span class="fh-hint mono">Leertaste</span></div>`;
-  card.classList.remove("on"); void card.offsetWidth; card.classList.add("on");
+    <div class="fh-row"><button class="pill dark" id="board">Einsteigen ▸</button><a class="pill" href="${MAP_URL}">Direkt zur Karte</a></div>`;
+  card.classList.remove("on"); fitCard(); void card.offsetWidth; card.classList.add("on");
   $("board").onclick = board;
 }
 function board() { st.intro = false; showCard(st.j); }

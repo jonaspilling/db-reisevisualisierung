@@ -4,49 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>Bordbistro · Zugfahrten 2026</title>
+<title>Bordbistro · Meine längste Zugfahrt 2026</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="stats.css">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="konzepte.css">
+<link rel="stylesheet" href="top.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='%23111'%3E%3Ccircle cx='8' cy='8' r='3'/%3E%3Ccircle cx='16' cy='8' r='2'/%3E%3Ccircle cx='24' cy='8' r='1'/%3E%3Ccircle cx='8' cy='16' r='2'/%3E%3Ccircle cx='16' cy='16' r='3'/%3E%3Ccircle cx='24' cy='16' r='2'/%3E%3Ccircle cx='8' cy='24' r='1'/%3E%3Ccircle cx='16' cy='24' r='2'/%3E%3Ccircle cx='24' cy='24' r='3'/%3E%3C/g%3E%3C/svg%3E">
 </head>
-<body data-tab="karte">
+<body class="fh-page fh-main">
   <header class="top">
-    <a class="brand" href="#karte"><span class="b-dots" aria-hidden="true"></span>Bordbistro</a>
-    <nav class="tabs" aria-label="Ansicht">
-      <button type="button" data-tab="karte" class="on">Karte</button>
-      <button type="button" data-tab="stats">Stats</button>
+    <a class="brand" href="index.html"><span class="b-dots" aria-hidden="true"></span>Bordbistro</a>
+    <nav class="tabs" aria-label="Seiten">
+      <a href="index.html" class="on" aria-current="page">Fahrt</a>
+      <a href="karte.html#karte">Karte</a>
+      <a href="karte.html#stats">Stats</a>
     </nav>
     <p class="top-meta mono">Langstrecken-Zugfahrten 2026</p>
-    <button type="button" class="pill dark back-stats" id="back-stats">← Zurück zur Statistik</button>
   </header>
-
-  <main id="view-map" class="view-map">
-    <canvas id="map" aria-label="Alle 16 Fahrten als Punktraster; Bahnhöfe nach Besuchen"></canvas>
-    <canvas id="map-top" aria-hidden="true"></canvas>
-    <div class="st-head" id="sthead" aria-live="polite"></div>
-    <div class="map-head">
-      <h1 class="m-h1"><span id="hkm">0</span> Kilometer<br><span class="g">in 16 Fernzugfahrten.</span></h1>
-      <p class="mono m-sub"><span class="d-only">Meine Fernverkehr-Fahrten 2026 aus der DB-Reisehistorie. Klick auf einen großen Bahnhof: hinein in die Stadt.</span><span class="m-only">Meine Zugfahrten 2026 (DB-Reisehistorie). Tipp auf einen Bahnhof: hinein in die Stadt.</span></p>
-    </div>
-    <aside class="card" id="card" aria-live="polite"></aside>
-    <section class="year" aria-label="Das Jahr in 16 Fahrten">
-      <p class="y-hint mono">Meine 16 Fahrten · <span class="d-only">Klick: mitfahren ▸</span><span class="m-only">wischen, tippen: mitfahren ▸</span></p>
-      <div class="y-axis">
-        <div class="y-months mono" aria-hidden="true"><span>Jan</span><span>Feb</span><span>Mär</span><span>Apr</span><span>Mai</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Okt</span><span>Nov</span><span>Dez</span></div>
-        <div class="y-track" id="ytrack"><div class="y-tag mono" id="ytag" hidden></div></div>
-      </div>
-      <p class="y-cap mono" id="ycap"></p>
-    </section>
-  </main>
-
-  <main id="view-stats" class="view-stats" hidden></main>
-
-  <div class="tip" id="tip" hidden></div>
-  <div class="fact" id="fact" aria-hidden="true"></div>
-  <div class="wipe" id="wipe" aria-hidden="true"></div>
-  <script type="module" src="src/main.js"></script>
+  <main id="app"></main>
+  <script type="module" src="src/k-fahrt.js"></script>
 </body>
 </html>

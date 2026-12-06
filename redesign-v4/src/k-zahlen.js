@@ -39,7 +39,7 @@ const SCREENS = [
 
 app.innerHTML = SCREENS.map((s, i) => `<section class="sn-screen" id="s${i}"><div><p class="sn-lab">${String(i + 1).padStart(2, "0")} / ${SCREENS.length} · ${s.label}</p>
   <div class="sn-num bigtxt" data-n="${s.num}" data-dec="${s.dec || 0}">0<small>${s.unit}</small></div><h2 class="sn-title">${s.title}</h2><p class="sn-text">${s.text}</p></div><div class="sn-vis">${s.vis()}</div></section>`).join("")
-  + `<section class="sn-screen" id="s${SCREENS.length}" style="grid-template-columns:1fr"><div><p class="sn-lab">Fazit</p><div class="sn-num bigtxt" style="font-size:clamp(3rem,10vw,8rem)">16 Fahrten.<br>Eine Menge Kilometer.</div><p class="sn-text" style="margin-top:22px">Alle Zahlen stammen aus meiner DB-Reisehistorie 2026.</p><div class="end-links"><a class="pill" href="konzepte.html">Zur Übersicht</a><a class="pill" href="index.html#stats">Aktuelle Stats-Seite</a></div></div></section>`;
+  + `<section class="sn-screen" id="s${SCREENS.length}" style="grid-template-columns:1fr"><div><p class="sn-lab">Fazit</p><div class="sn-num bigtxt" style="font-size:clamp(3rem,10vw,8rem)">16 Fahrten.<br>Eine Menge Kilometer.</div><p class="sn-text" style="margin-top:22px">Alle Zahlen stammen aus meiner DB-Reisehistorie 2026.</p><div class="end-links"><a class="pill" href="konzepte.html">Zur Übersicht</a><a class="pill" href="karte.html#stats">Aktuelle Stats-Seite</a></div></div></section>`;
 
 const dots = document.createElement("nav");
 dots.className = "sn-dots";

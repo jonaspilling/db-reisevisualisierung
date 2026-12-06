@@ -17,6 +17,7 @@ export async function init(active) {
   });
   data.totalCo2 = data.trips.reduce((a, t) => a + t.co2, 0);
   const links = [["konzepte.html", "Übersicht"], ["konzept-zahlen.html", "D · Zahl für Zahl"], ["konzept-blick.html", "E · Auf einen Blick"], ["konzept-umrechner.html", "F · Umrechner"], ["konzept-fahrt.html", "G · Zugfahrt"]];
+  if (active < 0) return data; // Startseite: hat die gemeinsame Kopfzeile (top.css) statt der Konzept-Leiste
   const nav = document.createElement("nav");
   nav.className = "k-nav";
   nav.innerHTML = `<a class="k-brand" href="index.html">← Bordbistro</a>` + links.map(([h, l], i) => `<a href="${h}"${i === active ? ' class="on"' : ""}>${l}</a>`).join("");

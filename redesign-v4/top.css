@@ -1,0 +1,43 @@
+/* Gemeinsame Kopfzeile der V4: Logo, Seiten "Fahrt · Karte · Stats", Untertitel.
+   Wird von index.html (Die Fahrt) und karte.html (Karte + Stats) geladen. */
+.top {
+  position: fixed;
+  inset: var(--pad) var(--pad) auto;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  pointer-events: none;
+}
+.top > * { pointer-events: auto; }
+.brand { display: inline-flex; align-items: center; gap: 0.55rem; font-weight: 600; font-size: 1.05rem; letter-spacing: -0.03em; color: var(--ink); text-decoration: none; justify-self: start; }
+.b-dots { width: 18px; height: 18px; background:
+  linear-gradient(var(--ink) 0 0) 0 0 / 4px 4px no-repeat, linear-gradient(var(--ink) 0 0) 7px 0 / 4px 4px no-repeat, linear-gradient(var(--ink) 0 0) 14px 0 / 4px 4px no-repeat,
+  linear-gradient(var(--ink) 0 0) 0 7px / 4px 4px no-repeat, linear-gradient(var(--ink) 0 0) 7px 7px / 4px 4px no-repeat, linear-gradient(var(--ink) 0 0) 14px 7px / 4px 4px no-repeat,
+  linear-gradient(var(--ink) 0 0) 0 14px / 4px 4px no-repeat, linear-gradient(var(--ink) 0 0) 7px 14px / 4px 4px no-repeat, linear-gradient(var(--ink) 0 0) 14px 14px / 4px 4px no-repeat; }
+/* Logo: Pixel springen beim Darüberfahren */
+.brand:hover .b-dots { animation: pxjump 520ms steps(4) both; }
+@keyframes pxjump {
+  0% { background-position: 0 0, 7px 0, 14px 0, 0 7px, 7px 7px, 14px 7px, 0 14px, 7px 14px, 14px 14px; }
+  25% { background-position: 3px 2px, 7px 4px, 11px 0, 0 10px, 4px 7px, 14px 3px, 3px 14px, 10px 11px, 14px 17px; }
+  50% { background-position: 0 4px, 10px 0, 14px 6px, 4px 7px, 7px 11px, 10px 7px, 0 10px, 7px 14px, 17px 14px; }
+  75% { background-position: 2px 0, 7px 2px, 16px 0, 0 5px, 9px 7px, 14px 9px, 2px 14px, 5px 14px, 14px 12px; }
+  100% { background-position: 0 0, 7px 0, 14px 0, 0 7px, 7px 7px, 14px 7px, 0 14px, 7px 14px, 14px 14px; }
+}
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: var(--soft); }
+.tabs button { padding: 0.5rem 1.15rem; border: 0; border-radius: 99px; background: transparent; font-size: 0.88rem; font-weight: 500; color: var(--ink-2); transition: background-color 200ms, color 200ms; }
+.tabs button.on { background: var(--ink); color: var(--paper); }
+.tabs button:not(.on):hover { color: var(--ink); }
+.top-meta { justify-self: end; margin: 0; font-size: 0.7rem; text-transform: uppercase; color: var(--ink-2); }
+
+/* Seitenwechsel als Link (andere Seite) sieht aus wie ein Tab */
+.tabs a { display: inline-flex; align-items: center; padding: 0.5rem 1.15rem; border-radius: 99px; font-size: 0.88rem; font-weight: 500; color: var(--ink-2); text-decoration: none; transition: background-color 200ms, color 200ms; }
+.tabs a.on { background: var(--ink); color: var(--paper); }
+.tabs a:not(.on):hover { color: var(--ink); }
+@media (max-width: 800px) {
+  .top { inset: calc(env(safe-area-inset-top) + 12px) 16px auto; grid-template-columns: auto 1fr; gap: 0.6rem; }
+  .top-meta { display: none; }
+  .tabs { justify-self: end; }
+  .tabs button, .tabs a { padding: 0.6rem 0.95rem; min-height: 40px; }
+  .brand { min-height: 40px; }
+}
