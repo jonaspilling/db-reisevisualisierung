@@ -303,8 +303,13 @@ export function createMap(data, el) {
     }
     return out;
   }
+  // Bahnhof als scharfe Strichzeichnung über dem Raster (am Bahnhof, nicht während der Fahrt): Dachkanten, Hallenrippen,
+  // Fenster. Im groben Raster der Stadtansicht gehen diese Details sonst unter; so springt der Bahnhof ins Auge.
+  let sketch = [];
   function drawCity(b, s, alpha) {
     const c = s.city;
+    const sketchOn = mode === "station" && !ride;
+    sketch = [];
     b.globalAlpha = alpha;
     b.lineCap = "round";
     const riding = !!ride && !departing;
@@ -372,6 +377,14 @@ export function createMap(data, el) {
         faces.push([f, (f.kind === 0 ? 1e6 : 0) + d / f.i.length]);
       }
       faces.sort((p, q) => q[1] - p[1]);
+      if (sketchOn && bd.station) for (const [f] of faces) {
+        if (f.kind === 0 && (bd.st === 2 || f.low !== undefined)) continue; // Stützen und Bahnsteigkanten: zu unruhig
+        const pts = new Float32Array(f.i.length * 2);
+        f.i.forEach((i, k) => { pts[2 * k] = PX[i]; pts[2 * k + 1] = PY[i]; });
+        let ln = null;
+        if (f.lines) { ln = new Float32Array(f.lines.length * 4); f.lines.forEach(([p, q], k) => { ln[4 * k] = PX[p]; ln[4 * k + 1] = PY[p]; ln[4 * k + 2] = PX[q]; ln[4 * k + 3] = PY[q]; }); }
+        sketch.push({ wall: f.kind === 0, pts, ln });
+      }
       for (const [f] of faces) {
         const lam = Math.max(0, f.n[0] * LIGHT[0] + f.n[1] * LIGHT[1] + f.n[2] * LIGHT[2]);
         let ink = f.kind === 0 ? 0.62 - 0.42 * lam : 0.22 - 0.14 * lam;
@@ -380,10 +393,10 @@ export function createMap(data, el) {
         polyPathS(b, f, PX, PY);
         b.fill();
         if (bd.station) {
-          if (f.kind !== 0 && ride) roofs.push([f, PX.slice(0, bd.V.length / 3), PY.slice(0, bd.V.length / 3), ink]);
+          if (f.kind !== 0 && ride && !f.low) roofs.push([f, PX.slice(0, bd.V.length / 3), PY.slice(0, bd.V.length / 3), ink]);
           b.strokeStyle = gray(Math.min(1, ink + 0.35)); b.lineWidth = 2; b.stroke();
           if (f.lines) {
-            b.strokeStyle = gray(Math.min(1, ink + 0.5)); b.lineWidth = 1.3; b.beginPath();
+            b.strokeStyle = gray(ink > 0.45 ? ink - 0.42 : Math.min(1, ink + 0.5)); b.lineWidth = 1.3; b.beginPath(); // auf dunklen Wänden hell (Fenster)
             for (const [p, q] of f.lines) { b.moveTo(PX[p], PY[p]); b.lineTo(PX[q], PY[q]); }
             b.stroke();
           }
@@ -482,6 +495,22 @@ export function createMap(data, el) {
           ctx.strokeStyle = "#111"; ctx.lineWidth = 3; ctx.stroke();
           if (head && head[2] > NEAR) { ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(sx(head), sy(head), 5, 0, 7); ctx.fill(); }
         }
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (city && ca > 0.01 && sketch.length && mode === "station" && !ride) {
+      ctx.strokeStyle = "#111";
+      for (const pass of [true, false]) { // erst die Wände (zart), dann Dächer und Linien kräftiger
+        ctx.globalAlpha = ca * (pass ? 0.35 : 0.8); ctx.lineWidth = pass ? 0.8 : 1.1;
+        ctx.beginPath();
+        for (const sk of sketch) {
+          if (sk.wall !== pass) continue;
+          const p = sk.pts; ctx.moveTo(p[0], p[1]); for (let k = 2; k < p.length; k += 2) ctx.lineTo(p[k], p[k + 1]); ctx.closePath();
+        }
+        ctx.stroke();
+        ctx.globalAlpha = ca * (pass ? 0.25 : 0.55); ctx.lineWidth = 0.8; ctx.beginPath();
+        for (const sk of sketch) { if (sk.wall !== pass || !sk.ln) continue; const l = sk.ln; for (let k = 0; k < l.length; k += 4) { ctx.moveTo(l[k], l[k + 1]); ctx.lineTo(l[k + 2], l[k + 3]); } }
+        ctx.stroke();
       }
       ctx.globalAlpha = 1;
     }

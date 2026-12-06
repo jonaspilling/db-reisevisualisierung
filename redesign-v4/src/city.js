@@ -277,6 +277,86 @@ export function buildMesh(rec, toW) {
   return { V: new Float64Array(V), F, st, lo: outer, top: R[0], h: h / 1000, ze: ze / 1000, mh: mh / 1000, c: [wx, wy, h / 2000], lc: [cx, cy], rad: rad / 1000, area, floors: Math.max(0, Math.floor((ze - mh) / 3.2)) };
 }
 
+// ---------- Bahnhofsdetails (Zugfahrt und Karte): woran man den Bahnhof erkennt ----------
+// Bahnsteigdächer sind in OSM nur Umrisse (sie würden als massive Kästen über den Gleisen stehen). Am Bahnhof werden
+// sie zu dünnen Dachplatten auf einer Stützenreihe, darunter ein erhöhter Bahnsteig, der über das Dach hinausreicht.
+// Empfangsgebäude bekommen Geschoss- und Fensterlinien auf den Fassaden.
+// Ablauf: fixHeight(rec) -> boxes = canopyBoxes(rec) -> m = buildMesh(rec) -> boxes ? addBoxes(m, toW, boxes) : addFacade(m, toW)
+export function axisOf(o) {
+  const n = o.length / 2; let cx = 0, cy = 0;
+  for (let i = 0; i < n; i++) { cx += o[2 * i]; cy += o[2 * i + 1]; }
+  cx /= n; cy /= n;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (let i = 0; i < n; i++) { const x = o[2 * i] - cx, y = o[2 * i + 1] - cy; sxx += x * x; syy += y * y; sxy += x * y; }
+  const a = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(a), uy = Math.sin(a);
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, A = 0;
+  for (let i = 0; i < n; i++) {
+    const x = o[2 * i] - cx, y = o[2 * i + 1] - cy, u = x * ux + y * uy, v = -x * uy + y * ux, j = (i + 1) % n;
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    A += o[2 * i] * o[2 * j + 1] - o[2 * j] * o[2 * i + 1];
+  }
+  const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+  // Punkt (u, v) relativ zur Mitte des Rechtecks -> lokale Meter
+  const at = (u, v) => [cx + (cu + u) * ux - (cv + v) * uy, cy + (cu + u) * uy + (cv + v) * ux];
+  return { L: u1 - u0, W: v1 - v0, A: Math.abs(A / 2), at };
+}
+function newellW(V, idx) {
+  let x = 0, y = 0, z = 0;
+  for (let k = 0; k < idx.length; k++) {
+    const p = idx[k] * 3, q = idx[(k + 1) % idx.length] * 3;
+    x += (V[p + 1] - V[q + 1]) * (V[p + 2] + V[q + 2]); y += (V[p + 2] - V[q + 2]) * (V[p] + V[q]); z += (V[p] - V[q]) * (V[p + 1] + V[q + 1]);
+  }
+  const l = Math.hypot(x, y, z) || 1;
+  return [x / l, y / l, z / l];
+}
+// Quader (Grundriss: 4 Punkte gegen den Uhrzeigersinn, lokale Meter) an ein fertiges Netz anhängen
+export function addBoxes(m, toW, boxes) {
+  const V = Array.from(m.V);
+  const add = (x, y, z) => { const [X, Y] = toW(x, y); V.push(X, Y, z / 1000); return V.length / 3 - 1; };
+  for (const { ring, z0, z1, low } of boxes) {
+    const b = ring.map(([x, y]) => add(x, y, z0)), t = ring.map(([x, y]) => add(x, y, z1));
+    const walls = [0, 1, 2, 3].map((i) => [b[i], b[(i + 1) % 4], t[(i + 1) % 4], t[i]]);
+    for (const w of walls) m.F.push({ i: w, n: newellW(V, w), kind: 0 });
+    m.F.push({ i: t, n: [0, 0, 1], kind: 2, low }); // low: Bahnsteig (liegt unter dem Zug, nie halbdurchsichtig darüber)
+  }
+  m.V = new Float64Array(V);
+}
+export function canopyBoxes(rec) {
+  if (rec[6] !== 2 || rec[2] === 5) return null;
+  // alle schwebenden flachen Dächer: dünne Platte statt Kasten (auch die großen, verzweigten wie in Stuttgart)
+  if (rec[2] === 0 && rec[1] > 0.5) rec[1] = Math.max(rec[1], rec[0] - 0.6);
+  const g = axisOf(rec[7]);
+  if (g.W > 16 || g.W < 3 || g.L / g.W < 3 || g.A / (g.L * g.W) < 0.7) return [];
+  const top = Math.max(4.2, Math.min(rec[0], 8));
+  rec[0] = top; rec[1] = top - 0.6; rec[2] = 0; // dünne Platte
+  const boxes = [], rect = (u0, u1, v0, v1, z0, z1, low) => boxes.push({ ring: [g.at(u0, v0), g.at(u1, v0), g.at(u1, v1), g.at(u0, v1)], z0, z1, low });
+  // Stützen in der Mitte (breite Dächer: zwei Reihen), alle ~16 m
+  const rows = g.W > 11 ? [-g.W * 0.22, g.W * 0.22] : [0];
+  const k = Math.max(1, Math.round(g.L / 16));
+  for (let i = 0; i <= k; i++) {
+    const u = -g.L / 2 + 2 + ((g.L - 4) * i) / k;
+    for (const v of rows) rect(u - 0.22, u + 0.22, v - 0.22, v + 0.22, 0.76, rec[1]);
+  }
+  // Bahnsteig: etwas schmaler als das Dach, an beiden Enden ein Stück länger
+  const pw = Math.min(g.W * 0.82, g.W - 1), ext = Math.min(45, g.L * 0.25);
+  rect(-g.L / 2 - ext, g.L / 2 + ext, -pw / 2, pw / 2, 0, 0.76, true);
+  return boxes;
+}
+// Fassaden: Geschosslinien (alle ~4,2 m) und Fensterachsen (alle ~4 m) auf den Wänden der Bahnhofsgebäude
+export function addFacade(m, toW) {
+  if (m.st !== 1) return;
+  const V = Array.from(m.V), mh = m.mh * 1000;
+  const add = (x, y, z) => { const [X, Y] = toW(x, y); V.push(X, Y, z / 1000); return V.length / 3 - 1; };
+  for (const f of m.F) {
+    if (f.kind !== 0 || !f.len || f.len < 5 || f.wh < 5) continue;
+    const ze = mh + f.wh, [ax, ay] = f.a, [bx, by] = f.b, P = (t, z) => add(ax + (bx - ax) * t, ay + (by - ay) * t, z);
+    f.lines = [];
+    for (let z = mh + 4.2; z < ze - 1.2; z += 4.2) f.lines.push([P(0, z), P(1, z)]);
+    const n = Math.round(f.len / 4);
+    if (n >= 2) for (let i = 1; i < n; i++) f.lines.push([P(i / n, mh + 1.2), P(i / n, ze - 0.8)]);
+  }
+  m.V = new Float64Array(V);
+}
 // Höhen korrigieren: Bahnhofsgebäude, die in OSM ohne (oder mit unplausibler) Höhe erfasst sind,
 // bekommen eine realistische Höhe; dazu gezielte Werte je Bahnhof (boost: Kreis in lokalen Metern + Höhe)
 export function fixHeight(rec, opts) {
@@ -350,7 +430,12 @@ export async function loadCity(key, w, kx, opts = {}, onGrow) {
   const buildOne = () => {
     const [gd, rec, td] = recs[i++];
     fixHeight(rec, opts);
-    try { const m = buildMesh(rec, toW); m.gd = gd; m.td = td - m.rad * 1000; buildings.push(m); } catch { /* kaputte Geometrie überspringen */ }
+    // Bahnhofsdetails nur rund um den Bahnhof (Dächer auf Stützen, Bahnsteige, Fassaden; Hallen bleiben, wie sie sind)
+    const cb = gd < 700 ? canopyBoxes(rec) : null;
+    try {
+      const m = buildMesh(rec, toW);
+      if (cb) addBoxes(m, toW, cb); else if (gd < 500 && rec[6] === 1 && rec[2] !== 5) addFacade(m, toW);
+      m.gd = gd; m.td = td - m.rad * 1000; buildings.push(m); } catch { /* kaputte Geometrie überspringen */ }
   };
   // Kern in kurzen Portionen (laufende Kamerafahrten stocken nicht)
   let t0 = performance.now();

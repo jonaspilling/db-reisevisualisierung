@@ -422,8 +422,9 @@ function buildingAhead(p, u) {
   for (const i of idx.reverse()) {
     const a = pos(cum[i] - 0.06), b = fin[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     const hit = buildingAhead(b, u);
-    if (hit === null || hit < 0.03 || hit > 0.3) continue;
-    const e = hit - 0.055; // gut 50 m vor dem Gebäude (am Querbahnsteig), nicht bis an die Mauer
+    if (hit === null || hit < 0.02 || hit > 0.3) continue;
+    // mit den Gebäudeteilen (station_parts.py) ist das nächste Gebäude die Querbahnsteighalle: knapp davor halten
+    const e = hit - 0.012;
     fin.splice(i + 1, 0, [b[0] + u[0] * e, b[1] + u[1] * e], [b[0], b[1]]);
     console.log(`Kopfbahnhof: Gleis um ${Math.round(e * 1000)} m bis vor das Bahnhofsgebäude verlängert`);
   }
@@ -432,11 +433,15 @@ function buildingAhead(p, u) {
 
 // ---------- Halte: nächster Punkt, Wendepunkt am Kopfbahnhof ----------
 const posAt = (s) => { let i = 1; while (i < fin.length - 1 && cum[i] < s) i++; const k = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return [fin[i - 1][0] + (fin[i][0] - fin[i - 1][0]) * k, fin[i - 1][1] + (fin[i][1] - fin[i - 1][1]) * k]; };
-const revs = [];
+const revs = [], revCos = [];
 for (let i = 1; i < fin.length - 1; i++) {
   const a = posAt(cum[i] - 0.05), b = fin[i], c = posAt(cum[i] + 0.05);
   const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
-  if ((ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1) < -0.6 && (!revs.length || cum[i] - revs[revs.length - 1] > 1)) revs.push(cum[i]);
+  const cs = (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1);
+  if (cs >= -0.6) continue;
+  // mehrere Kandidaten dicht beieinander (kurze Verlängerung vor dem Prellbock): die schärfste Wende zählt
+  if (!revs.length || cum[i] - revs[revs.length - 1] > 1) { revs.push(cum[i]); revCos.push(cs); }
+  else if (cs < revCos[revCos.length - 1]) { revs[revs.length - 1] = cum[i]; revCos[revCos.length - 1] = cs; }
 }
 // Mitte der Bahnsteige: Bahnsteigdächer (st 2) aus den Kacheln nahe am Bahnhofspunkt und direkt an der Strecke,
 // nach Fläche gewichtet. Der Bahnhofspunkt der Daten liegt oft am Empfangsgebäude oder daneben (Aachen: 185 m östlich

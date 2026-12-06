@@ -1,7 +1,7 @@
 // Umgebung entlang meiner Strecken (data/route, ausgeschnitten mit tools/extract_route.py): Kacheln von 0,05° x 0,035°
 // mit Gebäuden (bis 260 m neben den Gleisen, bis 800 m um die Bahnhöfe), Wald, Wasser, Flüssen, Straßen und Gleisen.
 // Geladen wird nur, was gebraucht wird; die Gebäude-Netze entstehen in kleinen Portionen im Leerlauf (kein Ruckeln).
-import { buildMesh, fixHeight } from "./city.js";
+import { buildMesh, fixHeight, canopyBoxes, addBoxes } from "./city.js";
 import { COS0 } from "./data.js";
 
 const K = (6371 * Math.PI) / 180, TX = 0.05, TY = 0.035;
@@ -25,7 +25,7 @@ export function createCorridor({ budget = 6, onGrow, skip } = {}) {
       t.f = d.f.map((a) => conv(a)); t.w = d.w.map((a) => conv(a)); t.wl = d.wl.map((a) => conv(a)); t.rl = d.rl.map((a) => conv(a));
       t.r = d.r.map((a) => ({ cls: a[0], g: conv(a, 1) }));
       // nächste Gebäude zuerst bauen
-      t.recs = d.b.map((rec) => [rec[0], rec[1], rec[2], rec[3], rec[4], rec[5], rec[6], rec[7], []]);
+      t.recs = d.b.map((rec) => { const r = [rec[0], rec[1], rec[2], rec[3], rec[4], rec[5], rec[6], rec[7], []]; r.part = rec[8] === 1; return r; });
       t.st = "ok"; version++;
       onGrow && onGrow();
       grow();
@@ -44,7 +44,12 @@ export function createCorridor({ budget = 6, onGrow, skip } = {}) {
         while (t.ri < t.recs.length && performance.now() - t0 < lim) {
           const rec = t.recs[t.ri++];
           if (skip && skip(...t.toW(rec[7][0], rec[7][1]))) continue;
-          try { fixHeight(rec, {}); const m = buildMesh(rec, t.toW); m.st = rec[6]; t.b.push(m); n++; } catch { /* kaputte Geometrie */ }
+          try {
+            fixHeight(rec, rec.part ? { keep: true, hips: false } : {}); // Gebäudeteile (station_parts.py) haben echte Höhen
+            const cb = canopyBoxes(rec), m = buildMesh(rec, t.toW); m.st = rec[6];
+            if (cb) addBoxes(m, t.toW, cb); // Bahnsteigdächer auf Stützen statt Kästen
+            t.b.push(m); n++;
+          } catch { /* kaputte Geometrie */ }
         }
         if (performance.now() - t0 >= lim) break;
       }
