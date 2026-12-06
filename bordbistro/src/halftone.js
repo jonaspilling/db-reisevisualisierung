@@ -61,7 +61,8 @@ export class Halftone {
     this.lastKey = null;
     this.lastOKey = null;
     if (!this.W) return;
-    const cp = Math.max(2, Math.round(c * this.dpr));
+    // mindestens 3 Bildpunkte je Zelle: bei 2 gibt es nur noch "Punkt ganz oder gar nicht" (Schwarz-Weiß statt Grau)
+    const cp = Math.max(3, Math.round(c * this.dpr));
     const CW = this.cv.width;
     this.cp = cp;
     this.bw = Math.floor(this.cv.width / cp);

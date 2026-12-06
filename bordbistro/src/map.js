@@ -19,20 +19,23 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 // (cam -> door), Dachregeln, Höhenkorrekturen
 const SPOT = {
   "Frankfurt(Main)Hbf": { c: [-20, 20], r: 230, cam: [168, -12], door: [92, -12], city: "Frankfurt am Main", rise: 0.48, boost: [{ c: [38, 40], r: 12, h: 27 }, { c: [80, -60], r: 45, h: 24 }] },
-  "Köln Hbf": { c: [-10, 10], r: 200, cam: [-98, -112], door: [-32, -58], city: "Köln", rise: 0.38 },
+  "Köln Hbf": { through: true, c: [-10, 10], r: 200, cam: [-98, -112], door: [-32, -58], city: "Köln", rise: 0.38 },
   "München Hbf": { c: [40, 0], r: 200, rect: [-125, -105, 206, 100], all: true, cam: [258, 64], door: [198, 56], city: "München", halls: false, lanterns: true },
   // Südkreuz: oben die Ringbahn (Ost-West) unter einer flachen gläsernen Tonnenhalle, unten die Fernbahn (Nord-Süd)
   // unter langen Bahnsteigdächern auf Stützen; hervorgehoben werden nur die Bahnhofsteile (nicht die Bürobauten daneben)
-  "Berlin Südkreuz": { c: [25, 60], r: 175, cam: [150, -64], door: [66, -26], city: "Berlin", halls: false, hips: false,
+  "Berlin Südkreuz": { through: true, c: [25, 60], r: 175, cam: [150, -64], door: [66, -26], city: "Berlin", halls: false, hips: false,
     shape: [
-      { c: [1, 71], r: 25, rect: true, h: 23, roof: 5, rise: 0.2, st: 1 }, // Ringbahnhalle
+      { c: [1, 71], r: 25, rect: true, h: 25, mh: 9, roof: 5, rise: 0.2, st: 1 }, // Ringbahnhalle auf der Brücke über der Fernbahn
       { c: [32, 150], r: 30, h: 8.5, st: 2 }, // Bahnsteigdach Fernbahn Nord
       { c: [-42, 148], r: 30, h: 8.5, st: 2 }, // Bahnsteigdach Fernbahn Nordwest
-    ] },
-  "Augsburg Hbf": { c: [35, 5], r: 120, cam: [131, 41], door: [69, 8], city: "Augsburg", halls: false },
-  Bamberg: { c: [-20, -30], r: 70, all: true, cam: [-112, -40], door: [-50, -38], city: "Bamberg", halls: false },
-  "Innsbruck Hbf": { c: [-35, -20], r: 110, all: true, cam: [-140, -33], door: [-59, -31], city: "Innsbruck · Österreich", halls: false, hips: false },
-  "Lille Europe": { c: [110, 360], r: 130, all: true, cam: [-90, 330], door: [40, 350], city: "Lille · Frankreich", halls: false, hips: false },
+      { c: [40, -26], r: 30, h: 8.5, st: 2 }, // Bahnsteigdach Fernbahn Süd
+    ],
+    // zwischen Nord- und Süddach läuft das Bahnsteigdach unter der Ringbahnhalle durch (in OSM nicht erfasst)
+    add: [{ ring: [5, 35, 68, 35, 68, 128, 5, 128], h: 8.5, st: 2 }] },
+  "Augsburg Hbf": { through: true, c: [35, 5], r: 120, cam: [131, 41], door: [69, 8], city: "Augsburg", halls: false },
+  Bamberg: { through: true, c: [-20, -30], r: 70, all: true, cam: [-112, -40], door: [-50, -38], city: "Bamberg", halls: false },
+  "Innsbruck Hbf": { through: true, c: [-35, -20], r: 110, all: true, cam: [-140, -33], door: [-59, -31], city: "Innsbruck · Österreich", halls: false, hips: false },
+  "Lille Europe": { through: true, c: [110, 360], r: 130, all: true, cam: [-90, 330], door: [40, 350], city: "Lille · Frankreich", halls: false, hips: false },
 };
 // drei Blickwinkel am Bahnhof (Klick ins Bild wechselt): Drehung, Neigung, Abstand
 const VIEWS = [[0, 0, 1], [0.42, -0.07, 0.86], [-0.48, 0.05, 1.1]];
@@ -932,11 +935,16 @@ export function createMap(data, el) {
     }
     await Promise.all([ensureCity(t.from), ensureCity(t.to)]);
     if (my !== epoch) return;
-    ride = { t, s: 0.17 };
+    // Kopfbahnhöfe (Frankfurt, München): Zugspitze am Gleisende. Durchgangsbahnhöfe (through): der Zug steht bei Abfahrt
+    // und Ankunft mit seiner Mitte am Bahnhof
+    const trainLen = (ICE.length * (CAR + GAP) - GAP) / 1000;
+    const thruFrom = !!SPOT[t.from.key]?.through, thruTo = !!SPOT[t.to.key]?.through;
+    ride = { t, s: thruFrom ? trainLen / 2 : 0.17 };
     mode = "ride";
     focus = null; focusK = 0;
     mark();
-    const L = t.len, s0 = 0.17, s1 = s0 + 0.57, s2 = s1 + 1.0, sB = Math.max(s2, L - 1.6), sC = L - 0.6;
+    const L = t.len, s0 = ride.s, s1 = s0 + 0.57, s2 = s1 + 1.0, sB = Math.max(s2, L - 1.6);
+    const sEnd = thruTo ? L + trainLen / 2 : L - 0.03, sC = Math.max(sEnd - 0.57, sB + 0.05);
     const fr = frameBox(t.bbox, 0.45, 0.5, 0.42);
     const at = (s) => { ride.s = s; liveCard(t, s / L); };
     // aus der Karte: erst kurz am Startbahnhof stehen (Stadt baut sich auf, oben steht, wo man losfährt),
@@ -961,7 +969,7 @@ export function createMap(data, el) {
       { dur: 2800 + (1600 * A3) / Math.PI, dyn: (k) => { const s = s1 + (s2 - s1) * k; at(s); return tween(followView(t, s, true), fr, k ** 1.6); } },
       { dur: clamp(1400 + t.km * 3.3, 1800, 4500), dyn: (k) => { at(s2 + (sB - s2) * k); return fr; } },
       { dur: 2800 + (1600 * A5) / Math.PI, dyn: (k) => { const s = sB + (sC - sB) * k; at(s); return tween(fr, followView(t, s, true), 1 - (1 - k) ** 1.6); } },
-      { dur: 2600, dyn: (k) => { const s = sC + 0.57 * (1 - (1 - k) ** 2.4); at(s); return followView(t, s, true); } },
+      { dur: 2600, dyn: (k) => { const s = sC + (sEnd - sC) * (1 - (1 - k) ** 2.4); at(s); return followView(t, s, true); } },
     ];
     if (!(await run(steps))) return;
     const c1 = { ...cam };

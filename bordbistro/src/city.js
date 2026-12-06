@@ -438,7 +438,9 @@ export async function loadCity(key, w, kx, opts = {}, onGrow) {
     }
     return Math.sqrt(best);
   };
-  const recs = d.b.filter((rec) => rec[0] > 2 && rec[7].length >= 6).map((rec) => {
+  // ergänzte Bauteile je Bahnhof (add: Umriss in lokalen Metern), z. B. ein durchgehendes Bahnsteigdach
+  const extra = (opts.add || []).map((a) => [a.h, a.mh ?? 0, a.roof ?? 0, -1, -1, 0, a.st ?? 2, a.ring, []]);
+  const recs = d.b.concat(extra).filter((rec) => rec[0] > 2 && rec[7].length >= 6).map((rec) => {
     const gd = Math.hypot(rec[7][0] - OX, rec[7][1] - OY);
     const td = gd < CX ? trackD(rec[7][0], rec[7][1]) : Infinity;
     return [gd, rec, td, td < CM + 30 ? 0 : gd];

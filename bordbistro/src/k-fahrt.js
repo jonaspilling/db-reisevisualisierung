@@ -363,8 +363,28 @@ function drawTrain(b, items) {
 // ---------------- Szene ----------------
 const fog = (z) => clamp(1 - (z - 0.9) / 4.2, 0.15, 1);
 let fk = 0; // wie weit die Kamera aufgestiegen ist (0 = beim Zug, 1 = hoch über der Karte)
+// scharfe Linien der Bahnhofsgebäude am Halt (auf der oberen Ebene, wie auf der Karte)
+let sketchF = [];
+function drawSketch(o) {
+  if (!sketchF.length) return;
+  // nicht in den Bereich, in dem das Raster für den Text ausläuft (dort ist kein Bahnhof zu sehen)
+  const xMin = wash.k > 0.3 && W >= 900 ? wash.x + 80 : -Infinity;
+  const vis = sketchF.filter((sk) => { for (let k = 0; k < sk.pts.length; k += 2) if (sk.pts[k] < xMin) return false; return true; });
+  if (!vis.length) return;
+  o.strokeStyle = "#111";
+  for (const pass of [true, false]) { // erst die Wände (zart), dann Dächer und Linien kräftiger
+    o.globalAlpha = pass ? 0.35 : 0.8; o.lineWidth = pass ? 0.8 : 1.1; o.beginPath();
+    for (const sk of vis) { if (sk.wall !== pass) continue; const p = sk.pts; o.moveTo(p[0], p[1]); for (let k = 2; k < p.length; k += 2) o.lineTo(p[k], p[k + 1]); o.closePath(); }
+    o.stroke();
+    o.globalAlpha = pass ? 0.25 : 0.55; o.lineWidth = 0.8; o.beginPath();
+    for (const sk of vis) { if (sk.wall !== pass || !sk.ln) continue; const l = sk.ln; for (let k = 0; k < l.length; k += 4) { o.moveTo(l[k], l[k + 1]); o.lineTo(l[k + 2], l[k + 3]); } }
+    o.stroke();
+  }
+  o.globalAlpha = 1;
+}
 function drawScene(b, sHead) {
   b.lineJoin = b.lineCap = "round";
+  sketchF = [];
   // von oben nur noch die Linie der Strecke (scharfe Ebene); Boden und Häuser blenden aus
   const gA = 1 - sm(fk * 1.5);
   b.globalAlpha = gA;
@@ -433,23 +453,13 @@ function drawScene(b, sHead) {
       if (!facePath(b, f.i, bad)) continue;
       // Bogenhallen (Frankfurt, Köln): kräftiger schattiert, damit man die Wölbung sieht, nur feine helle Rippen
       // zwischen den Streifen. Über dem Zug liegt das Dach als dünner Schleier statt als dunkles Gitter.
-      if (bd.barrel && f.kind !== 0) {
-        const lines = () => { if (!f.lines) return; b.beginPath(); for (const [p, q] of f.lines) { if (bad && (PZ[p] < NEAR || PZ[q] < NEAR)) continue; b.moveTo(PX[p], PY[p]); b.lineTo(PX[q], PY[q]); } b.stroke(); };
-        // Giebel (viele Ecken): verglaste Front, hell mit kräftigem Rahmen und Sprossen statt schwarzer Halbscheibe
-        if (f.i.length > 4) {
-          const vg = 0.16 * fade;
-          if (mode === "edges") { b.strokeStyle = gray(0.78 * fade); b.lineWidth = 1.6; b.stroke(); b.lineWidth = 0.9; lines(); continue; }
-          b.fillStyle = gray(vg); b.fill();
-          b.strokeStyle = gray(0.82 * fade); b.lineWidth = 2; b.stroke();
-          b.strokeStyle = gray(0.62 * fade); b.lineWidth = 1; lines();
-          continue;
-        }
-        // Dachstreifen: Glas und Stahl, heller als bisher; die Wölbung zeigt sich an der Schattierung, dazu die Querrippen
-        const vi = (0.12 + 0.36 * (1 - lam) ** 1.2) * fade;
-        if (mode === "edges") { b.globalAlpha = gA * 0.32; b.fillStyle = gray(vi); b.fill(); b.globalAlpha = gA * 0.85; b.strokeStyle = gray(0.5 * fade); b.lineWidth = 0.8; lines(); continue; }
+      // Bogenhallen über dem Zug: durchscheinend (Schleier und feine Kanten); sonst wie auf der Karte im Bahnhofsstil
+      // (kräftige Fläche, helle Kanten zwischen den Dachstreifen, Rippen und Sprossen)
+      if (bd.barrel && f.kind !== 0 && mode !== "full") {
+        const vi = (0.24 + 0.5 * (1 - lam) ** 1.2) * fade;
+        if (mode === "edges") { b.globalAlpha = gA * 0.32; b.fillStyle = gray(vi); b.fill(); b.globalAlpha = gA * 0.85; continue; }
         b.fillStyle = gray(vi); b.fill();
-        b.strokeStyle = gray(Math.min(1, vi + 0.22)); b.lineWidth = 0.9; b.stroke();
-        b.strokeStyle = gray(Math.min(1, vi + 0.32)); b.lineWidth = 0.8; lines();
+        b.strokeStyle = gray(Math.max(0, vi - 0.14)); b.lineWidth = 0.9; b.stroke();
         continue;
       }
       if (mode === "edges") {
@@ -458,6 +468,13 @@ function drawScene(b, sHead) {
         continue;
       }
       b.fillStyle = gray(ink * fade); b.fill();
+      if (isSt && mode === "full" && !st.plan && !(f.kind === 0 && (bd.st === 2 || f.low !== undefined))) {
+        const pts = new Float32Array(f.i.length * 2);
+        f.i.forEach((i, k) => { pts[2 * k] = PX[i]; pts[2 * k + 1] = PY[i]; });
+        let ln = null;
+        if (f.lines) { ln = new Float32Array(f.lines.length * 4); f.lines.forEach(([p, q], k) => { ln[4 * k] = PX[p]; ln[4 * k + 1] = PY[p]; ln[4 * k + 2] = PX[q]; ln[4 * k + 3] = PY[q]; }); }
+        if (!bad) sketchF.push({ wall: f.kind === 0, pts, ln });
+      }
       if (bd.edge && z < 1.6) { b.strokeStyle = gray(Math.min(1, ink + 0.3)); b.lineWidth = 1.2; b.stroke(); }
       if (isSt) {
         b.strokeStyle = gray(Math.min(1, ink + 0.35)); b.lineWidth = 2; b.stroke();
@@ -874,7 +891,7 @@ function frame(now) {
     noise: LOW ? 0 : 0.05, time: now / 1000,
     shift: st.plan ? [0, 0] : [Math.sin(now / 1250) * 0.35, Math.cos(now / 1660) * 0.35],
     ss: st.plan ? 1 : 2, okey: changed ? key + Math.random() : key,
-  }, (o) => { drawMap(o, s); drawLabels(o, st.plan && st.plan.back ? 0 : Math.min(st.j + (st.plan ? 1 : 0), stops.length - 1)); });
+  }, (o) => { drawSketch(o); drawMap(o, s); drawLabels(o, st.plan && st.plan.back ? 0 : Math.min(st.j + (st.plan ? 1 : 0), stops.length - 1)); });
   read.textContent = `${clock(s)} Uhr · ${nf(kmOf(s))} / ${nf(T.km)} km`;
   const dn = $("done"); if (dn) dn.style.width = clamp(s / T.len, 0, 1) * 100 + "%";
   prog.querySelectorAll("button").forEach((b, j) => { b.classList.toggle("on", stops[j].s <= s + 0.01); b.classList.toggle("now", !st.plan && j === st.j); });
