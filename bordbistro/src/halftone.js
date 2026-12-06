@@ -145,7 +145,9 @@ export class Halftone {
           v += (((h ^ (h >>> 16)) & 1023) / 1023 - 0.5) * noise;
         }
         let l = Math.round(v * LEVELS);
-        if (l <= 0) continue;
+        // die hellste Stufe nie zeichnen: auf dem PC ist ihr Punkt bei kleiner Zellgröße ohnehin leer, bei hoher
+        // Pixeldichte (Laptop) würde sie als feiner Schleier über fast weißen Flächen sichtbar und mitflimmern
+        if (l < 2) continue;
         if (l > LEVELS) l = LEVELS;
         const base = row + x * cp, m = masks[l];
         for (let k = 0; k < m.length; k++) u[base + m[k]] = ink;
