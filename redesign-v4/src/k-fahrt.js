@@ -603,7 +603,7 @@ function drawLabels(o, nextIdx) {
   });
 }
 
-// ---------------- Zahlen aus dem Jahr (zufällig, nicht über die laufende Fahrt) ----------------
+// ---------------- Zahlen aus dem Jahr (feste Reihenfolge, nicht über die laufende Fahrt) ----------------
 const MONTHS_L = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const byDep = [...trips].sort((a, b) => a.p.abfahrt.localeCompare(b.p.abfahrt));
 const byArr = [...trips].sort((a, b) => b.p.ankunft.localeCompare(a.p.ankunft));
@@ -614,7 +614,6 @@ const dayCount = {}; trips.forEach((t) => { const d = DAYS[new Date(t.t0).getDay
 const topDay = Object.entries(dayCount).sort((a, b) => b[1] - a[1])[0];
 const topDays = WEEK.filter((d) => dayCount[d] === topDay[1]); // bei Gleichstand alle
 const halts = trips.reduce((a, t) => a + t.p.halte.length - 2, 0);
-const berlin = trips.find((t) => t.p.ziel === "Berlin Südkreuz");
 const FAST = fastLines(trips), L300 = FAST.lines.filter((L) => L.v >= 300);
 const tripRow = (t, v, text, hl) => ({ label: `${short(t.from.name)} → ${short(t.to.name)}`, v, text, hl });
 const monthRows = (val, txt) => {
@@ -622,40 +621,47 @@ const monthRows = (val, txt) => {
   return e.map(([m, o]) => ({ label: MONTHS_L[m], v: val(o), text: txt(val(o)), hl: val(o) === mx }));
 };
 // n: Zahl (zählt hoch), big: Text statt Zahl, rows: kleines Balkendiagramm dazu
-const FACTS = [
-  { k: "Das ganze Jahr", n: S.km, u: "km", tx: "mit dem Fernzug, 2026. Weiter als von Frankfurt nach New York.",
+// Feste Reihenfolge, eine Zahl je Halt, als kleine Geschichte: erst worum es geht (das Bahnjahr), dann warum (Pendeln),
+// dann wie sich das Jahr verteilt; wo es passt, gehört die Zahl zum Bahnhof (Frankfurt: Lieblingsbahnhof, Flughafen:
+// CO₂ gegenüber dem Flugzeug, Köln: nach der 300-km/h-Strecke, Aachen: an der Grenze), am Ende einmal um die Erde.
+const F = {
+  jahr: { k: "Mein Bahnjahr 2026", n: S.km, u: "km", tx: `bin ich dieses Jahr Fernzug gefahren, in ${S.n} Fahrten. Weiter als von Frankfurt nach New York.`,
     rows: () => [{ label: "Mein Bahnjahr", v: S.km, text: nf(S.km) + " km", hl: 1 }, { label: "Frankfurt – New York", v: 6200, text: "6.200 km" }, { label: "Sylt – Zugspitze", v: 876, text: "876 km" }] },
-  { k: "Zeit im Zug", n: S.hours, dec: 1, u: "h", tx: "zusammengerechnet, also zweieinhalb Tage am Stück. Genug für 30 Kinofilme.",
-    rows: () => monthRows((o) => o.min / 60, (v) => nf(v, 1) + " h") },
-  { k: "Lieblingsbahnhof", n: S.topSt[0].visits, u: "×", tx: `${short(S.topSt[0].name)} Hbf. Kein Bahnhof hat mich öfter gesehen.`,
-    rows: () => S.topSt.slice(0, 5).map((s, i) => ({ label: short(s.name), v: s.visits, text: s.visits + "×", hl: i === 0 })) },
-  { k: "CO₂ gespart", n: S.co2.auto - S.co2.zug, u: "kg", tx: "weniger als mit dem Auto, übers ganze Jahr gerechnet.",
-    rows: () => [{ label: "Flugzeug", v: S.co2.flug, text: nf(S.co2.flug) + " kg" }, { label: "Auto", v: S.co2.auto, text: nf(S.co2.auto) + " kg" }, { label: "Fernzug", v: S.co2.zug, text: nf(S.co2.zug) + " kg", hl: 1 }] },
-  { k: "Früh dran", big: byDep[0].p.abfahrt, u: "Uhr", tx: `Meine früheste Abfahrt: ${byDep[0].label}, am Morgen nach dem Karneval.` },
-  { k: "Spät dran", big: byArr[0].p.ankunft, u: "Uhr", tx: `Die späteste Ankunft des Jahres: ${byArr[0].label}.` },
-  { k: "Schnellste Fahrt", n: S.byKmh[0].kmh, u: "km/h", tx: `im Schnitt, ${S.byKmh[0].label}. Halte eingerechnet.`,
-    rows: () => S.byKmh.slice(0, 5).map((t, i) => tripRow(t, t.kmh, nf(t.kmh) + " km/h", i === 0)) },
-  { k: "Pendeln", n: S.pendel.length, u: "×", tx: "Frankfurt ↔ München, zwischen Uni und Zuhause. Fast jede zweite Fahrt.",
+  pendeln: { k: "Warum so viel?", n: S.pendel.length, u: "× gependelt", tx: "zwischen Frankfurt und München, zwischen Uni und Zuhause. Fast jede zweite Fahrt.",
     rows: () => S.pendel.map((t) => ({ label: `${dateLabel(t)} · ${short(t.from.name)} →`, v: t.minutes, text: hm(t.minutes) })) },
-  { k: "Reisemonat", big: MONTHS_L[busiest[0]], tx: `${busiest[1].n} Fahrten in einem Monat, mehr als in jedem anderen.`,
+  zeit: { k: "Zeit im Zug", n: S.hours, dec: 1, u: "h", tx: "zusammengerechnet, also zweieinhalb Tage am Stück. Genug für 30 Kinofilme.",
+    rows: () => monthRows((o) => o.min / 60, (v) => nf(v, 1) + " h") },
+  schnitt: { k: "Ø pro Fahrt", n: S.km / S.n, u: "km", tx: `in ${hm(S.min / S.n)}. So lang war meine durchschnittliche Fernzugfahrt.` },
+  monat: { k: "Reisemonat", big: MONTHS_L[busiest[0]], tx: `${busiest[1].n} Fahrten in einem Monat, mehr als in jedem anderen.`,
     rows: () => monthRows((o) => o.n, (v) => `${v} ${v === 1 ? "Fahrt" : "Fahrten"}`) },
-  { k: "Pause", n: empty.length, u: "Monate", tx: `ganz ohne Fernzug: ${empty.join(", ")}.` },
-  { k: topDays.length > 1 ? "Lieblingstage" : "Lieblingstag", big: topDays.length > 1 ? topDays.map((d) => d.slice(0, 2)).join(" + ") : topDays[0],
+  pause: { k: "Pause", n: empty.length, u: "Monate", tx: `ganz ohne Fernzug: ${empty.join(", ")}.` },
+  lieblings: { k: "Lieblingsbahnhof", n: S.topSt[0].visits, u: "×", tx: `${short(S.topSt[0].name)} Hbf, genau hier. Kein Bahnhof hat mich öfter gesehen.`,
+    rows: () => S.topSt.slice(0, 5).map((s, i) => ({ label: short(s.name), v: s.visits, text: s.visits + "×", hl: i === 0 })) },
+  co2: { k: "CO₂ gespart", n: S.co2.auto - S.co2.zug, u: "kg", tx: "weniger als mit dem Auto, übers ganze Jahr. Geflogen wäre es mehr als zehnmal so viel wie mit dem Zug.",
+    rows: () => [{ label: "Flugzeug", v: S.co2.flug, text: nf(S.co2.flug) + " kg" }, { label: "Auto", v: S.co2.auto, text: nf(S.co2.auto) + " kg" }, { label: "Fernzug", v: S.co2.zug, text: nf(S.co2.zug) + " kg", hl: 1 }] },
+  t300: { k: "Tempo 300", n: FAST.at300.length, u: `von ${S.n}`, tx: "Fahrten gingen über eine Strecke für 300 km/h, so wie eben von Frankfurt nach Köln. Am häufigsten: Nürnberg – Ingolstadt.",
+    rows: () => L300.map((L, i) => ({ label: L.name, v: L.trips.length, text: L.trips.length + "×", hl: i === 0 })) },
+  laender: { k: "Bahnhöfe", n: S.nSt, tx: "verschiedene Bahnhöfe in vier Ländern: Deutschland, Österreich, Belgien, Frankreich. Hinter Aachen geht es über die Grenze." },
+  hsl: { k: "Schnellfahrstrecken", n: FAST.lines.length, tx: "verschiedene Strecken für 250 km/h und mehr bin ich gefahren, in Deutschland, Belgien und Frankreich.",
+    rows: () => FAST.lines.map((L) => ({ label: L.name, v: L.v, text: L.v + " km/h", hl: L.v >= 300 })) },
+  halte: { k: "Zwischenhalte", n: halts, tx: "Mal hielt mein Zug unterwegs, ohne dass ich ausgestiegen bin. Brüssel-Nord ist einer davon." },
+  spaet: { k: "Spät dran", big: byArr[0].p.ankunft, u: "Uhr", tx: `Die späteste Ankunft des Jahres: ${byArr[0].label}.` },
+  erde: { k: "Einmal um die Welt?", n: (S.km / 40075) * 100, u: "%", tx: "des Wegs um die Erde, nur auf Schienen. Und hier in Lille endet meine längste Fahrt.",
+    rows: () => [{ label: "Einmal um die Erde", v: 40075, text: "40.075 km" }, { label: "Mein Bahnjahr", v: S.km, text: nf(S.km) + " km", hl: 1 }] },
+  // Reserve, falls die Fahrt einmal mehr Halte hat
+  frueh: { k: "Früh dran", big: byDep[0].p.abfahrt, u: "Uhr", tx: `Meine früheste Abfahrt: ${byDep[0].label}, am Morgen nach dem Karneval.` },
+  tempo: { k: "Schnellste Fahrt", n: S.byKmh[0].kmh, u: "km/h", tx: `im Schnitt, ${S.byKmh[0].label}. Halte eingerechnet.`,
+    rows: () => S.byKmh.slice(0, 5).map((t, i) => tripRow(t, t.kmh, nf(t.kmh) + " km/h", i === 0)) },
+  tag: { k: topDays.length > 1 ? "Lieblingstage" : "Lieblingstag", big: topDays.length > 1 ? topDays.map((d) => d.slice(0, 2)).join(" + ") : topDays[0],
     tx: topDays.length > 1 ? `Je ${topDay[1]} meiner ${S.n} Fahrten fingen an einem ${topDays.join(" oder ")} an.` : `${topDay[1]} meiner ${S.n} Fahrten fingen an einem ${topDay[0]} an.`,
     rows: () => WEEK.filter((d) => dayCount[d]).map((d) => ({ label: d, v: dayCount[d], text: dayCount[d] + "×", hl: dayCount[d] === topDay[1] })) },
-  { k: "Bahnhöfe", n: S.nSt, tx: "verschiedene Bahnhöfe in vier Ländern: Deutschland, Österreich, Belgien, Frankreich." },
-  { k: "Zwischenhalte", n: halts, tx: "Mal hielt mein Zug unterwegs, ohne dass ich ausgestiegen bin." },
-  berlin && { k: "1. Mai", big: berlin.p.abfahrt, u: "Uhr", tx: "ging es los nach Berlin Südkreuz, zum 1. Mai. 536 km am Stück." },
-  { k: "Erdumfang", n: (S.km / 40075) * 100, u: "%", tx: "des Wegs einmal um die Erde, nur auf Schienen.",
-    rows: () => [{ label: "Einmal um die Erde", v: 40075, text: "40.075 km" }, { label: "Mein Bahnjahr", v: S.km, text: nf(S.km) + " km", hl: 1 }] },
-  { k: "Tempo 300", n: FAST.at300.length, u: `von ${S.n}`, tx: `Fahrten gingen über eine Strecke für 300 km/h, am häufigsten Nürnberg – Ingolstadt zwischen Uni und Zuhause.`,
-    rows: () => L300.map((L, i) => ({ label: L.name, v: L.trips.length, text: L.trips.length + "×", hl: i === 0 })) },
-  { k: "Schnellfahrstrecken", n: FAST.lines.length, tx: "verschiedene Strecken für 250 km/h und mehr bin ich gefahren, in Deutschland, Belgien und Frankreich.",
-    rows: () => FAST.lines.map((L) => ({ label: L.name, v: L.v, text: L.v + " km/h", hl: L.v >= 300 })) },
-  { k: "Ø pro Fahrt", n: S.km / S.n, u: "km", tx: `in ${hm(S.min / S.n)}. Meine durchschnittliche Fernzugfahrt.` },
-].filter(Boolean);
-let facts = []; // pro Durchgang gemischt, eine Zahl je Halt (beim Zurückspringen dieselbe)
-const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
+};
+// München, Pasing, Augsburg, Ulm, Stuttgart, Mannheim, Frankfurt, Flughafen, Köln, Aachen, Lüttich, Brüssel-Nord, -Midi, Lille
+const ORDER = ["jahr", "pendeln", "zeit", "schnitt", "monat", "pause", "lieblings", "co2", "t300", "laender", "hsl", "halte", "tempo", "erde"];
+const RESERVE = ["frueh", "spaet", "tag"];
+// eine Zahl je Halt; die letzte (einmal um die Erde) gehört immer an die Endstation
+const factsFor = (n) => { const a = [...ORDER.slice(0, -1), ...RESERVE].slice(0, n - 1); return [...a, ORDER[ORDER.length - 1]].map((k) => F[k]); };
+let facts = [];
 function factHTML(f) {
   const num = f.n !== undefined ? `<span class="num" data-n="${f.n}" data-dec="${f.dec || 0}">0</span>` : `<span class="num">${f.big}</span>`;
   return `<p class="fh-k mono">${f.k}</p><div class="fh-big">${num}${f.u ? `<small>${f.u}</small>` : ""}</div><p class="fh-tx">${f.tx}</p>${f.rows ? `<div class="fh-vis">${barsHTML(f.rows())}</div>` : ""}`;
@@ -759,7 +765,7 @@ function arrive() {
 function rewind() {
   if (st.plan) return;
   card.classList.remove("on");
-  facts = shuffle(FACTS).slice(0, stops.length);
+  facts = factsFor(stops.length);
   const A = stops[st.j], B = stops[0];
   want(B.s - 1.5, B.s + 5);
   st.plan = makePlan(A.s, B.s, { dur: 6.2, top: 140 });
@@ -792,7 +798,7 @@ function showIntro() {
     <div class="fh-big fh-big-t">${nf(T.km)}<small>km</small></div>
     <p class="fh-tx">Meine längste Fahrt des Jahres: im ICE von München nach Lille, auf den echten Gleisen und durch die echten Städte.</p>
     <ol class="fh-steps">
-      <li><span><b>${stops.length} Halte, ${stops.length} Zahlen.</b> An jedem Bahnhof steht eine Zahl aus meinem Bahnjahr 2026.</span></li>
+      <li><span><b>${stops.length} Halte, ${stops.length} Zahlen.</b> Der Reihe nach erzählen sie mein Bahnjahr 2026: wie viel, warum und wohin.</span></li>
       <li><span><b>Weiterfahren</b> mit dem Knopf oder der Leertaste. Unterwegs steigt die Kamera auf und zeigt die Strecke auf der Karte.</span></li>
       <li><span><b>Springen</b> kannst du jederzeit über die Punkte unten.</span></li>
     </ol>
@@ -803,7 +809,7 @@ function showIntro() {
 function board() { st.intro = false; showCard(st.j); }
 function start(intro = false) {
   st.plan = null; showNext(null);
-  facts = shuffle(FACTS).slice(0, stops.length);
+  facts = factsFor(stops.length);
   buildProg();
   jumpTo(0, intro);
 }
