@@ -187,13 +187,15 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 /* Desktop: Zeitleiste als Fahrtenliste (große Klickflächen) */
 @media (min-width: 801px) {
   .year { width: 19rem; }
-  .y-axis { display: block; max-height: none; flex: none; }
+  /* die Liste füllt die Höhe bis zum unteren Rand; auf niedrigen Laptop-Bildschirmen werden die Zeilen niedriger
+     statt unten aus dem Bild zu laufen (jede Zeile höchstens so hoch wie bisher) */
+  .y-axis { display: flex; flex-direction: column; max-height: none; flex: 1 1 0; min-height: 0; }
   .y-months { display: none; }
-  .y-track { border-left: 0; display: grid; gap: 0; }
+  .y-track { border-left: 0; display: grid; gap: 0; flex: 1 1 0; min-height: 0; grid-auto-rows: minmax(0, 2.1rem); align-content: start; }
   .y-bar {
     position: relative; top: auto; left: auto; margin: 0; width: 100%; height: auto;
     display: grid; grid-template-columns: 2.6rem 8.4rem 1fr 3.6rem; align-items: center; gap: 0.5rem;
-    padding: 0.5rem 0.55rem; border-radius: 10px; text-align: left;
+    padding: 0 0.55rem; border-radius: 10px; text-align: left; min-height: 0;
     font: 0.72rem var(--mono); color: var(--ink-2);
     animation: rowin 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i) * 35ms + 300ms);
     transition: background-color 150ms, color 150ms, transform 200ms;

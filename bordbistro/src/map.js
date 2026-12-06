@@ -9,7 +9,7 @@ import { buildICE, CAR, GAP } from "./train.js";
 import { storyFor } from "./stories.js";
 
 // Lo-Fi für Handys und schwache Geräte: gröberes Raster, kein Glitzern, weniger Gebäude
-export const LOW = matchMedia("(pointer: coarse)").matches || innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 4;
+export const LOW = matchMedia("(pointer: coarse)").matches || innerWidth < 760; // Handy; die Punktgröße passt sich sonst der gemessenen Rechenzeit an (halftone.js)
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
