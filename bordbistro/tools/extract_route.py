@@ -1,7 +1,7 @@
 """Schneidet die Umgebung ENTLANG meiner Strecken aus den OSM-Dateien in data/pbf aus (für den Zugfahrt-Prototyp).
 
-Aufruf:  py -I redesign-v4/tools/extract_route.py germany   (oder belgium, austria, nord-pas-de-calais)
-Ergebnis: redesign-v4/data/route/<tx>_<ty>.json, Kacheln von 0,05° x 0,035° (rund 3,5 x 3,9 km)
+Aufruf:  py -I bordbistro/tools/extract_route.py germany   (oder belgium, austria, nord-pas-de-calais)
+Ergebnis: bordbistro/data/route/<tx>_<ty>.json, Kacheln von 0,05° x 0,035° (rund 3,5 x 3,9 km)
   o   Ursprung der Kachel [lon, lat]; alle Koordinaten danach in ganzen Metern relativ dazu (x = Osten, y = Norden)
   b   Gebäude im Format der Stadtdaten: [Höhe, Mindesthöhe, Dachform, Dachhöhe, Firstrichtung, quer, Bahnhof, Ring]
   f   Wald (Ringe), w Wasserflächen (Ringe), wl Flüsse (Linien), r Straßen [Klasse, ...], rl Gleise
@@ -21,7 +21,7 @@ import osmium
 HERE = os.path.dirname(os.path.abspath(__file__))
 V4 = os.path.dirname(HERE)
 ROOT = os.path.dirname(V4)
-spec = importlib.util.spec_from_file_location("xc", os.path.join(ROOT, "redesign-v4", "tools", "extract_city.py"))
+spec = importlib.util.spec_from_file_location("xc", os.path.join(ROOT, "bordbistro", "tools", "extract_city.py"))
 xc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(xc)
 describe = xc.describe

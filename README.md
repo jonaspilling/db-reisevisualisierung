@@ -3,7 +3,7 @@
 Interaktive Visualisierung meiner Bahnreisen und Streckenverläufe (Uni-Projekt).
 
 ## Versionen
-- **Hauptseite = V4** (Ordner `redesign-v4`, Start lokal: `cd redesign-v4`, `npm install`, `npm run dev`, Port 5177). Auf GitHub Pages im Hauptpfad.
+- **Hauptseite** (V4, Ordner `bordbistro`, Start lokal: `cd bordbistro`, `npm install`, `npm run dev`, Port 5177). Auf GitHub Pages im Hauptpfad.
 - **V2 = bisherige Hauptseite** (Wurzelverzeichnis dieses Projekts, siehe unten). Auf GitHub Pages unter `/v2/`.
 - Frühere Entwürfe (V2-/V3-Redesign) sind aus dem Projekt entfernt, die Git-Geschichte und der Branch `perf-adaptive-quality` enthalten sie weiterhin.
 

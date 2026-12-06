@@ -1,8 +1,8 @@
 """Schneidet die Stadt rund um die Start- und Zielbahnhöfe aus den OSM-Dateien in data/pbf aus.
 
-Aufruf:  python -I redesign-v4/tools/extract_city.py germany
+Aufruf:  python -I bordbistro/tools/extract_city.py germany
          (oder austria, nord-pas-de-calais)
-Ergebnis: redesign-v4/data/city/<bahnhof>.json, Koordinaten in Metern relativ zum Bahnhof (x = Osten, y = Norden):
+Ergebnis: bordbistro/data/city/<bahnhof>.json, Koordinaten in Metern relativ zum Bahnhof (x = Osten, y = Norden):
   b     Gebäude: [Höhe, Mindesthöhe, Dachform, Dachhöhe, Firstrichtung (Grad oder -1), quer (0/1), Bahnhof (0/1/2),
                   Außenring, [Innenringe]]
   rail  Gleise, road Straßen ([Klasse, ...]), water Flüsse (Linien), wa Wasserflächen ([Außenring, [Innenringe]])

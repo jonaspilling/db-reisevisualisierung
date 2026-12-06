@@ -2,8 +2,8 @@
 // Die Streckendaten haben in den Bahnhöfen nur wenige Stützpunkte; dazwischen schneidet die Linie quer übers
 // Gleisfeld (der Zug stünde neben den Gleisen, an Kopfbahnhöfen entsteht ein spitzes V).
 //
-// Aufruf:  node redesign-v4/tools/fahrt_route.mjs
-// Ergebnis: redesign-v4/data/fahrt.json
+// Aufruf:  node bordbistro/tools/fahrt_route.mjs
+// Ergebnis: bordbistro/data/fahrt.json
 //   pts    Strecke in Weltkoordinaten (km, wie proj() in src/data.js), auf 1 cm gerundet, flach [x0, y0, x1, y1, …]
 //   stops  je Halt: name, s (km entlang pts, nächster Punkt zum Bahnhof), rev (km des Wendepunkts am Kopfbahnhof oder null)
 import fs from "node:fs";

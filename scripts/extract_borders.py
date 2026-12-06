@@ -1,5 +1,5 @@
 """Staatsgrenzen (admin_level=2, ohne Seegrenzen) und Küstenlinie aus den OSM-Extrakten des Projekts.
-Ausgabe: redesign-v4/data/borders.json  -> [[lon, lat, lon, lat, ...], ...] vereinfacht."""
+Ausgabe: bordbistro/data/borders.json  -> [[lon, lat, lon, lat, ...], ...] vereinfacht."""
 import json, sys, time
 import osmium
 from shapely.geometry import LineString, MultiLineString
@@ -42,5 +42,5 @@ for g in geoms:
     s = g.simplify(0.004)  # etwa 300 m
     if s.length < 0.03: continue  # winzige Inselchen weg
     out.append([round(v, 4) for p in s.coords for v in p])
-json.dump(out, open(f"{ROOT}/redesign-v4/data/borders.json", "w"), separators=(",", ":"))
+json.dump(out, open(f"{ROOT}/bordbistro/data/borders.json", "w"), separators=(",", ":"))
 print("Linien", len(out), "Punkte", sum(len(o) for o in out) // 2)

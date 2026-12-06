@@ -26,10 +26,10 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      # Hauptseite ist die V4 (Ordner redesign-v4); die bisherige Hauptseite liegt unter /v2/
+      # Hauptseite ist die V4 (Ordner bordbistro); die bisherige Hauptseite liegt unter /v2/
       - name: Build V4 (Hauptseite)
         run: |
-          cd redesign-v4
+          cd bordbistro
           npm ci
           npx vite build --outDir ../dist --emptyOutDir
           cp -r data ../dist/data
