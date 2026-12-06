@@ -659,6 +659,18 @@ function showNext(txt) {
   $("nk").textContent = txt[0]; $("nb").textContent = txt[1];
   nextEl.classList.add("on");
 }
+// Halte-Punkte unten: zu dicht liegende Punkte (München/Pasing, Brüssel-Nord/-Midi) so weit auseinanderrücken, dass
+// jeder einzeln anklickbar ist (mindestens 22 px), die Reihenfolge bleibt
+function spreadDots() {
+  const bs = [...prog.querySelectorAll("button")], wpx = prog.clientWidth, GAP = 22;
+  if (!bs.length || !wpx) return;
+  const x = stops.map((p) => (p.s / T.len) * wpx);
+  for (let i = 1; i < x.length; i++) x[i] = Math.max(x[i], x[i - 1] + GAP);
+  x[x.length - 1] = Math.min(x[x.length - 1], wpx);
+  for (let i = x.length - 2; i >= 0; i--) x[i] = Math.min(x[i], x[i + 1] - GAP);
+  bs.forEach((b, i) => { b.style.left = x[i] + "px"; b.classList.toggle("edge-l", x[i] < 80); b.classList.toggle("edge-r", x[i] > wpx - 80); });
+}
+addEventListener("resize", spreadDots);
 // Die Zahlenkarte darf nie aus dem Bild ragen: mit der Endzahl messen und bei Bedarf kleiner zoomen
 function fitCard() {
   card.style.zoom = 1;
@@ -761,8 +773,9 @@ function rewind() {
   st.pt0 = performance.now();
 }
 function buildProg() {
-  prog.innerHTML = `<div class="line"></div><div class="done" id="done"></div>` + stops.map((p, j) => `<button data-j="${j}" title="${p.name}" style="left:${(p.s / T.len) * 100}%"></button>`).join("");
+  prog.innerHTML = `<div class="line"></div><div class="done" id="done"></div>` + stops.map((p, j) => `<button data-j="${j}" data-name="${p.name}" aria-label="${p.name}" style="left:${(p.s / T.len) * 100}%"></button>`).join("");
   prog.querySelectorAll("button").forEach((b) => (b.onclick = () => { st.plan = null; showNext(null); jumpTo(+b.dataset.j); }));
+  spreadDots();
 }
 let jumpGen = 0;
 async function jumpTo(j, intro = false) {
