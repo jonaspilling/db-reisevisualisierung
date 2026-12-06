@@ -22,7 +22,7 @@ if (MAIN) {
 }
 const { trips, stations } = data;
 const S = summary(data);
-const LOW = matchMedia("(pointer: coarse)").matches || (navigator.hardwareConcurrency || 8) <= 4;
+const LOW = matchMedia("(pointer: coarse)").matches; // Handy; die Punktgröße passt sich sonst der gemessenen Rechenzeit an (halftone.js)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
@@ -650,6 +650,7 @@ function showNext(txt) {
 // Die Zahlenkarte darf nie aus dem Bild ragen: mit der Endzahl messen und bei Bedarf kleiner zoomen
 function fitCard() {
   card.style.zoom = 1;
+  card.style.top = card.style.left = card.style.bottom = "";
   const num = card.querySelector(".num[data-n]"), keep = num && num.textContent;
   if (num) num.textContent = nf(+num.dataset.n, +num.dataset.dec);
   const r = card.getBoundingClientRect(), f = cv.getBoundingClientRect();
@@ -661,7 +662,13 @@ function fitCard() {
   if (big) { big.style.display = 'inline-block'; needW = Math.max(needW, big.getBoundingClientRect().width); big.style.display = ''; }
   const k = Math.min(1, availH / card.scrollHeight, (mobile ? r.width : Math.min(f.width * 0.5, r.width + 40)) / needW);
   if (num) num.textContent = keep;
-  card.style.zoom = k < 1 ? Math.max(0.5, k * 0.98) : 1;
+  const z = k < 1 ? Math.max(0.5, k * 0.98) : 1;
+  // zoom verkleinert auch die Abstände (top/left/bottom): ausgleichen, sonst rutscht die Karte unter die Pillen oben
+  if (z < 1) {
+    const cs = getComputedStyle(card);
+    for (const side of ["top", "left", "bottom"]) if (cs[side] !== "auto" && card.style[side] === "") { const v = parseFloat(cs[side]); if (isFinite(v)) card.style[side] = v / z + "px"; }
+  }
+  card.style.zoom = z;
 }
 addEventListener("resize", () => { if (card.classList.contains("on")) fitCard(); });
 let cardGen = 0;

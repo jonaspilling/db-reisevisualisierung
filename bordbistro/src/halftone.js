@@ -25,10 +25,17 @@ export class Halftone {
     this.maxDpr = maxDpr;
     this.W = this.H = 0;
     this.lastKey = null;
+    // Punktgröße folgt der Fenstergröße (scale) und der gemessenen Rechenzeit (q): so sieht das Raster auf einem
+    // Laptop genauso fein aus wie auf einem großen Bildschirm, und nur ein Gerät, das wirklich nicht hinterherkommt,
+    // bekommt gröbere Punkte
+    this.scale = 1;
+    this.q = 1;
+    this.perf = { n: 0, sum: 0, cool: 0 };
   }
   resize(w, h) {
     const dpr = Math.min(devicePixelRatio || 1, this.maxDpr);
     this.W = w; this.H = h; this.dpr = dpr;
+    this.scale = Math.min(1, Math.max(0.6, Math.min(w / 1920, h / 1080))); // Bezug: PC-Bildschirm 1920 × 1080
     this.cv.width = Math.round(w * dpr);
     this.cv.height = Math.round(h * dpr);
     this.cv.style.width = w + "px";
@@ -42,11 +49,15 @@ export class Halftone {
       this.ov.style.width = w + "px";
       this.ov.style.height = h + "px";
     }
-    this.setCell(this.cell, true);
+    this.applyCell();
   }
   setCell(c, force = false) {
     if (!force && c === this.cell) return;
     this.cell = c;
+    this.applyCell();
+  }
+  applyCell() {
+    const c = this.cell * this.scale * this.q;
     this.lastKey = null;
     this.lastOKey = null;
     if (!this.W) return;
@@ -65,6 +76,17 @@ export class Halftone {
       this.masks.push(Int32Array.from(m));
     }
   }
+  // Rechenzeit je Bild messen: im Mittel über 14 ms gröber (bis 1,6-fach), unter 6 ms wieder feiner
+  adapt(ms) {
+    const p = this.perf;
+    p.sum += ms;
+    if (++p.n < 20) return;
+    const avg = p.sum / p.n, now = performance.now();
+    p.sum = p.n = 0;
+    if (now < p.cool) return;
+    if (avg > 14 && this.q < 1.6) { this.q = Math.min(1.6, this.q * 1.15); p.cool = now + 1500; this.applyCell(); }
+    else if (avg < 6 && this.q > 1) { this.q = Math.max(1, this.q / 1.08); p.cool = now + 3000; this.applyCell(); }
+  }
   // draw(ctx): Szene in CSS-Pixeln (dunkel = Tinte); key: ändert er sich, wird neu gezeichnet;
   // shift: Verschiebung in Zellen (Glitzern); after(ctx): scharfe Ebene darüber
   // lens: { x, y, r, k } in CSS-Pixeln: um den Mauszeiger werden die Punkte vergrößert (Lupe) und dunkler
@@ -72,6 +94,7 @@ export class Halftone {
   // ss: Proben pro Zelle (2 = fein, 1 = grob/schnell, z. B. während Kamerafahrten)
   render(draw, key, { noise = 0, time = 0, shift = [0, 0], lens = null, holes = null, ss = 2, okey = null } = {}, after) {
     if (!this.W) return;
+    const t0 = performance.now();
     if (ss !== this.ss) {
       this.ss = ss;
       this.scene.width = this.bw * ss + 2 * M;
@@ -128,6 +151,7 @@ export class Halftone {
       }
     }
     this.ctx.putImageData(this.img, 0, 0);
+    this.adapt(performance.now() - t0);
     // obere Ebene nur neu zeichnen, wenn sich dort etwas ändert (okey); ohne okey jedes Bild
     if (after && this.octx && (okey === null || okey !== this.lastOKey)) {
       this.lastOKey = okey;
