@@ -295,7 +295,7 @@ export function fixHeight(rec, opts) {
       break;
     }
   }
-  if (!boosted && rec[6] === 1 && rec[2] === 0 && rec[0] < 18 && Math.abs(signedArea(o)) > 400) rec[0] = 20;
+  if (!boosted && !opts.keep && rec[6] === 1 && rec[2] === 0 && rec[0] < 18 && Math.abs(signedArea(o)) > 400) rec[0] = 20;
   // Markante Bahnhofsdächer: in OSM sind viele Hallen flach erfasst. Lange, große Bahnhofsbauten bekommen
   // ein Tonnendach (Bahnsteighalle), kleine schlichte Empfangsgebäude ein Walmdach.
   // je Bahnhof nach dem echten Vorbild: halls = Bogenhallen erlaubt, hips = Walmdächer, lanterns = Oberlichter

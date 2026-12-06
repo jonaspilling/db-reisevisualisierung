@@ -98,16 +98,38 @@ function pathPoly(b, g) {
   b.closePath();
 }
 const LIGHT = (() => { const l = [-0.45, 0.55, 0.7], n = Math.hypot(...l); return l.map((v) => v / n); })();
-let PX = new Float64Array(512), PY = new Float64Array(512), PZ = new Float64Array(512);
+let PX = new Float64Array(512), PY = new Float64Array(512), PZ = new Float64Array(512), QX = new Float64Array(512), QV = new Float64Array(512);
+// projiziert alle Punkte eines Netzes; gibt zurück, wie viele hinter der Kamera liegen (große Gebäude wie The Squaire
+// am Flughafen ragen oft hinter die Kamera: deren Flächen werden dann an der Nahebene abgeschnitten statt weggelassen)
 function projectInto(V) {
   const n = V.length / 3;
-  if (PX.length < n) { PX = new Float64Array(n * 2); PY = new Float64Array(n * 2); PZ = new Float64Array(n * 2); }
+  if (PX.length < n) { PX = new Float64Array(n * 2); PY = new Float64Array(n * 2); PZ = new Float64Array(n * 2); QX = new Float64Array(n * 2); QV = new Float64Array(n * 2); }
+  let bad = 0;
   for (let i = 0; i < n; i++) {
-    const dx = V[3 * i] - cam.tx, dy = V[3 * i + 1] - cam.ty, x1 = dx * cb - dy * sb, vy = dx * sb + dy * cb - Cy, vz = V[3 * i + 2] - cam.tz - Cz, z = vy * sp - vz * cp;
-    if (z < NEAR) return false;
-    PZ[i] = z; PX[i] = W / 2 + ox + (FOC * x1) / z; PY[i] = H * hyf - (FOC * (vy * cp + vz * sp)) / z;
+    const dx = V[3 * i] - cam.tx, dy = V[3 * i + 1] - cam.ty, x1 = dx * cb - dy * sb, vy = dx * sb + dy * cb - Cy, vz = V[3 * i + 2] - cam.tz - Cz, z = vy * sp - vz * cp, v = vy * cp + vz * sp;
+    PZ[i] = z; QX[i] = x1; QV[i] = v;
+    if (z < NEAR) { bad++; continue; }
+    PX[i] = W / 2 + ox + (FOC * x1) / z; PY[i] = H * hyf - (FOC * v) / z;
   }
-  return true;
+  return bad;
+}
+// Fläche als Pfad; mit Punkten hinter der Kamera an der Nahebene abgeschnitten (false: nichts sichtbar)
+function facePath(b, ix, clip) {
+  b.beginPath();
+  if (!clip || ix.every((i) => PZ[i] >= NEAR)) {
+    b.moveTo(PX[ix[0]], PY[ix[0]]); for (let k = 1; k < ix.length; k++) b.lineTo(PX[ix[k]], PY[ix[k]]); b.closePath();
+    return true;
+  }
+  let m = 0, p = ix[ix.length - 1];
+  const pt = (x, v, z) => { const X = W / 2 + ox + (FOC * x) / z, Y = H * hyf - (FOC * v) / z; if (m++) b.lineTo(X, Y); else b.moveTo(X, Y); };
+  for (const c of ix) {
+    const pin = PZ[p] >= NEAR, cin = PZ[c] >= NEAR;
+    if (pin !== cin) { const k = (NEAR - PZ[p]) / (PZ[c] - PZ[p]); pt(QX[p] + (QX[c] - QX[p]) * k, QV[p] + (QV[c] - QV[p]) * k, NEAR); }
+    if (cin) pt(QX[c], QV[c], PZ[c]);
+    p = c;
+  }
+  b.closePath();
+  return m >= 3;
 }
 
 // ---------------- Kacheln entlang der Strecke ----------------
@@ -127,7 +149,7 @@ function loadTile(key) {
     const conv = (a, off = 0) => { const g = new Float64Array(a.length - off); for (let i = off; i < a.length; i += 2) { const [X, Y] = t.toW(a[i], a[i + 1]); g[i - off] = X; g[i - off + 1] = Y; } return g; };
     t.f = d.f.map((a) => conv(a)); t.w = d.w.map((a) => conv(a)); t.wl = d.wl.map((a) => conv(a)); t.rl = d.rl.map((a) => conv(a));
     t.r = d.r.map((a) => ({ cls: a[0], g: conv(a, 1) }));
-    t.recs = d.b.map((rec) => [rec[0], rec[1], rec[2], rec[3], rec[4], rec[5], rec[6], rec[7], []]);
+    t.recs = d.b.map((rec) => { const r = [rec[0], rec[1], rec[2], rec[3], rec[4], rec[5], rec[6], rec[7], []]; r.part = rec[8] === 1; return r; });
     t.st = "ok"; builtN++;
     build();
   }).catch(() => { t.st = "none"; });
@@ -141,6 +163,100 @@ function roofOpts(p) {
   const h = HALLS.find((h) => Math.hypot(p[0] - h.w[0], p[1] - h.w[1]) < 0.6);
   return h ? { rise: h.rise } : { halls: false };
 }
+// ---------- Bahnhofsdetails: woran man den Bahnhof erkennt ----------
+// Bahnsteigdächer sind in OSM nur Umrisse (sie würden als massive Kästen über den Gleisen stehen). Nahe den Halten
+// werden sie zu dünnen Dachplatten auf einer Stützenreihe, darunter ein erhöhter Bahnsteig, der über das Dach
+// hinausreicht. Empfangsgebäude bekommen Geschoss- und Fensterlinien auf den Fassaden.
+let stopW = null;
+const nearStop = (p, r) => (stopW ??= FAHRT.stops.map((s) => stations.get(s.name).w)).some((w) => Math.hypot(p[0] - w[0], p[1] - w[1]) < r);
+function axisOf(o) {
+  const n = o.length / 2; let cx = 0, cy = 0;
+  for (let i = 0; i < n; i++) { cx += o[2 * i]; cy += o[2 * i + 1]; }
+  cx /= n; cy /= n;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (let i = 0; i < n; i++) { const x = o[2 * i] - cx, y = o[2 * i + 1] - cy; sxx += x * x; syy += y * y; sxy += x * y; }
+  const a = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(a), uy = Math.sin(a);
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, A = 0;
+  for (let i = 0; i < n; i++) {
+    const x = o[2 * i] - cx, y = o[2 * i + 1] - cy, u = x * ux + y * uy, v = -x * uy + y * ux, j = (i + 1) % n;
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    A += o[2 * i] * o[2 * j + 1] - o[2 * j] * o[2 * i + 1];
+  }
+  const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+  // Punkt (u, v) relativ zur Mitte des Rechtecks -> lokale Meter
+  const at = (u, v) => [cx + (cu + u) * ux - (cv + v) * uy, cy + (cu + u) * uy + (cv + v) * ux];
+  return { L: u1 - u0, W: v1 - v0, A: Math.abs(A / 2), at };
+}
+function newellW(V, idx) {
+  let x = 0, y = 0, z = 0;
+  for (let k = 0; k < idx.length; k++) {
+    const p = idx[k] * 3, q = idx[(k + 1) % idx.length] * 3;
+    x += (V[p + 1] - V[q + 1]) * (V[p + 2] + V[q + 2]); y += (V[p + 2] - V[q + 2]) * (V[p] + V[q]); z += (V[p] - V[q]) * (V[p + 1] + V[q + 1]);
+  }
+  const l = Math.hypot(x, y, z) || 1;
+  return [x / l, y / l, z / l];
+}
+// Quader (Grundriss: 4 Punkte gegen den Uhrzeigersinn, lokale Meter) an ein fertiges Netz anhängen
+function addBoxes(m, toW, boxes) {
+  const V = Array.from(m.V);
+  const add = (x, y, z) => { const [X, Y] = toW(x, y); V.push(X, Y, z / 1000); return V.length / 3 - 1; };
+  for (const { ring, z0, z1 } of boxes) {
+    const b = ring.map(([x, y]) => add(x, y, z0)), t = ring.map(([x, y]) => add(x, y, z1));
+    const walls = [0, 1, 2, 3].map((i) => [b[i], b[(i + 1) % 4], t[(i + 1) % 4], t[i]]);
+    for (const w of walls) m.F.push({ i: w, n: newellW(V, w), kind: 0 });
+    m.F.push({ i: t, n: [0, 0, 1], kind: 2 });
+  }
+  m.V = new Float64Array(V);
+}
+// einzelne Wahrzeichen nach dem echten Vorbild: The Squaire steht auf Stelzen über dem Fernbahnhof Flughafen
+const LANDMARKS = [{ at: proj([8.56877, 50.05271]), r: 0.15, minA: 20000, mh: 13, st: 1 }];
+function landmark(rec, toW) {
+  if (rec[0] < 30) return;
+  const p = toW(rec[7][0], rec[7][1]);
+  for (const L of LANDMARKS) {
+    if (Math.hypot(p[0] - L.at[0], p[1] - L.at[1]) > 0.5) continue;
+    const g = axisOf(rec[7]), o = rec[7], n = o.length / 2;
+    let cx = 0, cy = 0; for (let i = 0; i < n; i++) { cx += o[2 * i]; cy += o[2 * i + 1]; }
+    const c = toW(cx / n, cy / n);
+    if (g.A >= L.minA && Math.hypot(c[0] - L.at[0], c[1] - L.at[1]) < L.r) { rec[1] = L.mh; rec[6] = L.st; }
+  }
+}
+function canopy(rec, toW) {
+  if (rec[6] !== 2 || rec[2] === 5 || !nearStop(toW(rec[7][0], rec[7][1]), 0.6)) return null;
+  // alle schwebenden flachen Dächer: dünne Platte statt Kasten (auch die großen, verzweigten wie in Stuttgart)
+  if (rec[2] === 0 && rec[1] > 0.5) rec[1] = Math.max(rec[1], rec[0] - 0.6);
+  const g = axisOf(rec[7]);
+  if (g.W > 16 || g.W < 3 || g.L / g.W < 3 || g.A / (g.L * g.W) < 0.7) return [];
+  const top = Math.max(4.2, Math.min(rec[0], 8));
+  rec[0] = top; rec[1] = top - 0.6; rec[2] = 0; // dünne Platte
+  const boxes = [], rect = (u0, u1, v0, v1, z0, z1) => boxes.push({ ring: [g.at(u0, v0), g.at(u1, v0), g.at(u1, v1), g.at(u0, v1)], z0, z1 });
+  // Stützen in der Mitte (breite Dächer: zwei Reihen), alle ~16 m
+  const rows = g.W > 11 ? [-g.W * 0.22, g.W * 0.22] : [0];
+  const k = Math.max(1, Math.round(g.L / 16));
+  for (let i = 0; i <= k; i++) {
+    const u = -g.L / 2 + 2 + ((g.L - 4) * i) / k;
+    for (const v of rows) rect(u - 0.22, u + 0.22, v - 0.22, v + 0.22, 0.76, rec[1]);
+  }
+  // Bahnsteig: etwas schmaler als das Dach, an beiden Enden ein Stück länger
+  const pw = Math.min(g.W * 0.82, g.W - 1), ext = Math.min(45, g.L * 0.25);
+  rect(-g.L / 2 - ext, g.L / 2 + ext, -pw / 2, pw / 2, 0, 0.76);
+  return boxes;
+}
+// Fassaden: Geschosslinien (alle ~4,2 m) und Fensterachsen (alle ~4 m) auf den Wänden der Bahnhofsgebäude
+function facade(m, toW) {
+  if (m.st !== 1) return;
+  const V = Array.from(m.V), mh = m.mh * 1000;
+  const add = (x, y, z) => { const [X, Y] = toW(x, y); V.push(X, Y, z / 1000); return V.length / 3 - 1; };
+  for (const f of m.F) {
+    if (f.kind !== 0 || !f.len || f.len < 5 || f.wh < 5) continue;
+    const ze = mh + f.wh, [ax, ay] = f.a, [bx, by] = f.b, P = (t, z) => add(ax + (bx - ax) * t, ay + (by - ay) * t, z);
+    f.lines = [];
+    for (let z = mh + 4.2; z < ze - 1.2; z += 4.2) f.lines.push([P(0, z), P(1, z)]);
+    const n = Math.round(f.len / 4);
+    if (n >= 2) for (let i = 1; i < n; i++) f.lines.push([P(i / n, mh + 1.2), P(i / n, ze - 0.8)]);
+  }
+  m.V = new Float64Array(V);
+}
 // Gebäude im Leerlauf bauen, Kacheln nahe am Zug zuerst
 let building = false;
 function build() {
@@ -152,7 +268,9 @@ function build() {
     for (const t of order) {
       while (t.ri < t.recs.length && performance.now() - t0 < 8) {
         const rec = t.recs[t.ri++];
-        try { fixHeight(rec, roofOpts(t.toW(rec[7][0], rec[7][1]))); const m = buildMesh(rec, t.toW); m.st = rec[6]; t.b.push(m); builtN++; } catch { /* kaputte Geometrie */ }
+        try { const o = roofOpts(t.toW(rec[7][0], rec[7][1])); if (rec.part) { o.keep = true; o.hips = false; } fixHeight(rec, o); landmark(rec, t.toW); const cb = canopy(rec, t.toW), m = buildMesh(rec, t.toW); m.st = rec[6];
+          if (cb) { addBoxes(m, t.toW, cb); m.edge = true; } else if (m.st === 1 && rec[2] !== 5 && nearStop(m.c, 0.6)) facade(m, t.toW); // Hallen (Köln, Lüttich) bleiben, wie sie sind
+          t.b.push(m); builtN++; } catch { /* kaputte Geometrie */ }
       }
       if (performance.now() - t0 >= 8) break;
     }
@@ -321,7 +439,8 @@ function drawScene(b, sHead) {
     if (t.mid && Math.hypot(t.mid[0] - cam.tx, t.mid[1] - cam.ty) > 7) continue;
     for (const bd of t.b) {
       const c = cs(bd.c[0], bd.c[1], bd.c[2]);
-      if (c[2] < NEAR || c[2] > 3.6) continue;
+      if (c[2] > 3.6 || c[2] < NEAR - bd.rad) continue;
+      if (c[2] < 0.05 + bd.rad * 0.5) { list.push([bd, Math.max(c[2], 0.01)]); continue; } // nah und groß: ohne Bildschirmtest
       const X = sx(c), Y = sy(c), pr = ((bd.rad + bd.h) * FOC) / c[2];
       if (X + pr < 0 || X - pr > W || Y + pr < 0 || Y - pr > H || pr < (LOW ? 3 : 1.6)) continue;
       list.push([bd, c[2]]);
@@ -337,7 +456,8 @@ function drawScene(b, sHead) {
   const isOver = (bd) => trPts.some((p) => Math.hypot(bd.c[0] - p[0], bd.c[1] - p[1]) < bd.rad);
   const overNear = [];
   const drawB = (bd, z, mode) => {
-    if (!projectInto(bd.V)) return;
+    const bad = projectInto(bd.V);
+    if (bad * 3 === bd.V.length) return;
     if (bd.isSt === undefined) bd.isSt = bd.st === 1 && stopPts.some((p) => Math.hypot(bd.c[0] - p[0], bd.c[1] - p[1]) < 0.45);
     const isSt = bd.isSt, fade = fog(z), faces = [];
     for (const f of bd.F) {
@@ -351,13 +471,18 @@ function drawScene(b, sHead) {
     for (const [f] of faces) {
       const lam = Math.max(0, f.n[0] * LIGHT[0] + f.n[1] * LIGHT[1] + f.n[2] * LIGHT[2]);
       let ink = f.kind === 0 ? 0.62 - 0.42 * lam : 0.22 - 0.14 * lam;
-      ink = isSt ? Math.min(0.85, ink * 1.15 + 0.06) : ink * 0.62;
-      b.beginPath(); const ix = f.i; b.moveTo(PX[ix[0]], PY[ix[0]]); for (let k = 1; k < ix.length; k++) b.lineTo(PX[ix[k]], PY[ix[k]]); b.closePath();
-      if (mode === "edges") { b.strokeStyle = gray(0.7 * fade); b.lineWidth = 1.6; b.stroke(); continue; }
+      ink = isSt ? Math.min(0.85, ink * 1.15 + 0.06) : bd.edge && f.kind === 2 ? 0.2 + 0.06 * (1 - lam) : ink * 0.62;
+      if (!facePath(b, f.i, bad)) continue;
+      if (mode === "edges") {
+        b.strokeStyle = gray(0.7 * fade); b.lineWidth = 1.6; b.stroke();
+        if (isSt && f.lines) { b.lineWidth = 1; b.beginPath(); for (const [p, q] of f.lines) { if (bad && (PZ[p] < NEAR || PZ[q] < NEAR)) continue; b.moveTo(PX[p], PY[p]); b.lineTo(PX[q], PY[q]); } b.stroke(); }
+        continue;
+      }
       b.fillStyle = gray(ink * fade); b.fill();
+      if (bd.edge && z < 1.6) { b.strokeStyle = gray(Math.min(1, ink + 0.3)); b.lineWidth = 1.2; b.stroke(); }
       if (isSt) {
         b.strokeStyle = gray(Math.min(1, ink + 0.35)); b.lineWidth = 2; b.stroke();
-        if (f.lines) { b.strokeStyle = gray(Math.min(1, ink + 0.5)); b.lineWidth = 1.3; b.beginPath(); for (const [p, q] of f.lines) { b.moveTo(PX[p], PY[p]); b.lineTo(PX[q], PY[q]); } b.stroke(); }
+        if (f.lines) { b.strokeStyle = gray(ink > 0.45 ? ink - 0.42 : Math.min(1, ink + 0.5)); b.lineWidth = 1.3; b.beginPath(); for (const [p, q] of f.lines) { if (bad && (PZ[p] < NEAR || PZ[q] < NEAR)) continue; b.moveTo(PX[p], PY[p]); b.lineTo(PX[q], PY[q]); } b.stroke(); }
       }
     }
   };
