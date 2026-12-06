@@ -21,7 +21,14 @@ const SPOT = {
   "Frankfurt(Main)Hbf": { c: [-20, 20], r: 230, cam: [168, -12], door: [92, -12], city: "Frankfurt am Main", rise: 0.48, boost: [{ c: [38, 40], r: 12, h: 27 }, { c: [80, -60], r: 45, h: 24 }] },
   "Köln Hbf": { c: [-10, 10], r: 200, cam: [-98, -112], door: [-32, -58], city: "Köln", rise: 0.38 },
   "München Hbf": { c: [40, 0], r: 200, rect: [-125, -105, 206, 100], all: true, cam: [258, 64], door: [198, 56], city: "München", halls: false, lanterns: true },
-  "Berlin Südkreuz": { c: [25, 60], r: 175, all: true, cam: [150, -64], door: [66, -26], city: "Berlin", halls: false, hips: false },
+  // Südkreuz: oben die Ringbahn (Ost-West) unter einer flachen gläsernen Tonnenhalle, unten die Fernbahn (Nord-Süd)
+  // unter langen Bahnsteigdächern auf Stützen; hervorgehoben werden nur die Bahnhofsteile (nicht die Bürobauten daneben)
+  "Berlin Südkreuz": { c: [25, 60], r: 175, cam: [150, -64], door: [66, -26], city: "Berlin", halls: false, hips: false,
+    shape: [
+      { c: [1, 71], r: 25, rect: true, h: 23, roof: 5, rise: 0.2, st: 1 }, // Ringbahnhalle
+      { c: [32, 150], r: 30, h: 8.5, st: 2 }, // Bahnsteigdach Fernbahn Nord
+      { c: [-42, 148], r: 30, h: 8.5, st: 2 }, // Bahnsteigdach Fernbahn Nordwest
+    ] },
   "Augsburg Hbf": { c: [35, 5], r: 120, cam: [131, 41], door: [69, 8], city: "Augsburg", halls: false },
   Bamberg: { c: [-20, -30], r: 70, all: true, cam: [-112, -40], door: [-50, -38], city: "Bamberg", halls: false },
   "Innsbruck Hbf": { c: [-35, -20], r: 110, all: true, cam: [-140, -33], door: [-59, -31], city: "Innsbruck · Österreich", halls: false, hips: false },

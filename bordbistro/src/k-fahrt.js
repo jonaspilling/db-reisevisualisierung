@@ -434,10 +434,22 @@ function drawScene(b, sHead) {
       // Bogenhallen (Frankfurt, Köln): kräftiger schattiert, damit man die Wölbung sieht, nur feine helle Rippen
       // zwischen den Streifen. Über dem Zug liegt das Dach als dünner Schleier statt als dunkles Gitter.
       if (bd.barrel && f.kind !== 0) {
-        const vi = (0.24 + 0.5 * (1 - lam) ** 1.2) * fade;
-        if (mode === "edges") { b.globalAlpha = gA * 0.32; b.fillStyle = gray(vi); b.fill(); b.globalAlpha = gA * 0.85; continue; }
+        const lines = () => { if (!f.lines) return; b.beginPath(); for (const [p, q] of f.lines) { if (bad && (PZ[p] < NEAR || PZ[q] < NEAR)) continue; b.moveTo(PX[p], PY[p]); b.lineTo(PX[q], PY[q]); } b.stroke(); };
+        // Giebel (viele Ecken): verglaste Front, hell mit kräftigem Rahmen und Sprossen statt schwarzer Halbscheibe
+        if (f.i.length > 4) {
+          const vg = 0.16 * fade;
+          if (mode === "edges") { b.strokeStyle = gray(0.78 * fade); b.lineWidth = 1.6; b.stroke(); b.lineWidth = 0.9; lines(); continue; }
+          b.fillStyle = gray(vg); b.fill();
+          b.strokeStyle = gray(0.82 * fade); b.lineWidth = 2; b.stroke();
+          b.strokeStyle = gray(0.62 * fade); b.lineWidth = 1; lines();
+          continue;
+        }
+        // Dachstreifen: Glas und Stahl, heller als bisher; die Wölbung zeigt sich an der Schattierung, dazu die Querrippen
+        const vi = (0.12 + 0.36 * (1 - lam) ** 1.2) * fade;
+        if (mode === "edges") { b.globalAlpha = gA * 0.32; b.fillStyle = gray(vi); b.fill(); b.globalAlpha = gA * 0.85; b.strokeStyle = gray(0.5 * fade); b.lineWidth = 0.8; lines(); continue; }
         b.fillStyle = gray(vi); b.fill();
-        b.strokeStyle = gray(Math.max(0, vi - 0.14)); b.lineWidth = 0.9; b.stroke();
+        b.strokeStyle = gray(Math.min(1, vi + 0.22)); b.lineWidth = 0.9; b.stroke();
+        b.strokeStyle = gray(Math.min(1, vi + 0.32)); b.lineWidth = 0.8; lines();
         continue;
       }
       if (mode === "edges") {
@@ -827,6 +839,7 @@ function frame(now) {
   const riding = !!(st.plan && !st.plan.back && (performance.now() - st.pt0) / 1000 > st.plan.pre);
   showSpeed(riding ? speedAt(st.s) : null);
   rideEl.classList.toggle("on", riding);
+  read.hidden = riding; // unterwegs stehen Uhrzeit und Kilometer groß im Panel, die kleine Anzeige oben entfällt
   sthEl.classList.toggle("on", card.classList.contains("on") && !st.intro);
   if (riding) {
     $("rk").textContent = `Unterwegs · Nächster Halt ${st.plan.next}`; $("rn").textContent = `${st.j + 1} → ${st.j + 2} / ${stops.length}`;

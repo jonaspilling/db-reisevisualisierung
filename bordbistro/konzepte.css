@@ -242,6 +242,7 @@ html:has(.sn-page) { scroll-snap-type:y mandatory; }
 #ov { pointer-events:none; }
 .fh-hud { position:absolute; left:var(--pad); top:16px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; z-index:4; }
 .fh-trip { font-size:.72rem; text-transform:uppercase; letter-spacing:.04em; padding:.55rem .9rem; border-radius:99px; background:#111; color:#fff; }
+.fh-read[hidden] { display:none; }
 .fh-read { font-size:.72rem; padding:.55rem .9rem; border-radius:99px; background:rgba(255,255,255,.94); box-shadow:0 0 0 1px rgba(0,0,0,.06); font-variant-numeric:tabular-nums; }
 /* Die Zahl steht direkt im Bild: kein Kasten, das Punktraster läuft dahinter zum Papier aus (k-fahrt.js, wash) */
 .fh-card { position:absolute; left:var(--pad); top:76px; width:min(40rem,48vw); overflow:visible; padding:.2rem 0 1rem; z-index:5; opacity:0; pointer-events:none; transition:opacity 450ms cubic-bezier(.2,.8,.2,1); scrollbar-width:none; }
