@@ -32,7 +32,7 @@ const VIEWS = [[0, 0, 1], [0.42, -0.07, 0.86], [-0.48, 0.05, 1.1]];
 export function createMap(data, el) {
   const { trips, stations, totalKm } = data;
   const CELL_MAP = LOW ? 6 : 4, CELL_CITY = LOW ? 5 : 3.5, CELL_TRAIN = LOW ? 5 : 3;
-  const ht = new Halftone(el.canvas, el.overlay, { cell: CELL_MAP, maxDpr: LOW ? 1 : 1.5 });
+  const ht = new Halftone(el.canvas, el.overlay, { cell: CELL_MAP, maxDpr: LOW ? 1 : 2 }); // volle Pixeldichte: auf Retina-Laptops sonst weich und grob
   let W = 0, H = 0, FOC = 1;
 
   // ---------------- Kamera ----------------

@@ -76,7 +76,8 @@ export class Halftone {
       this.masks.push(Int32Array.from(m));
     }
   }
-  // Rechenzeit je Bild messen: im Mittel über 14 ms gröber (bis 1,6-fach), unter 6 ms wieder feiner
+  // Rechenzeit je Bild messen: erst im Mittel über 20 ms (das Bild ruckelt dann sichtbar) gröber, höchstens 1,35-fach;
+  // unter 10 ms wieder feiner
   adapt(ms) {
     const p = this.perf;
     p.sum += ms;
@@ -84,8 +85,8 @@ export class Halftone {
     const avg = p.sum / p.n, now = performance.now();
     p.sum = p.n = 0;
     if (now < p.cool) return;
-    if (avg > 14 && this.q < 1.6) { this.q = Math.min(1.6, this.q * 1.15); p.cool = now + 1500; this.applyCell(); }
-    else if (avg < 6 && this.q > 1) { this.q = Math.max(1, this.q / 1.08); p.cool = now + 3000; this.applyCell(); }
+    if (avg > 20 && this.q < 1.35) { this.q = Math.min(1.35, this.q * 1.1); p.cool = now + 1500; this.applyCell(); console.info(`Raster gröber: Faktor ${this.q.toFixed(2)} (${avg.toFixed(1)} ms je Bild)`); }
+    else if (avg < 10 && this.q > 1) { this.q = Math.max(1, this.q / 1.08); p.cool = now + 3000; this.applyCell(); }
   }
   // draw(ctx): Szene in CSS-Pixeln (dunkel = Tinte); key: ändert er sich, wird neu gezeichnet;
   // shift: Verschiebung in Zellen (Glitzern); after(ctx): scharfe Ebene darüber
