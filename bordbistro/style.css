@@ -21,6 +21,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* Pixel um den Mauszeiger (ganze Seite) */
 .grain-layer { position: fixed; inset: 0; z-index: 9; pointer-events: none; mix-blend-mode: difference; }
+/* auf der Karte kein Rauschen: es lag über dem Punktraster und machte den Kartenbereich unruhig (Stats behalten es) */
+body[data-tab="karte"] .grain-layer { display: none; }
 .px-layer { position: fixed; inset: 0; z-index: 45; pointer-events: none; mix-blend-mode: difference; }
 
 /* Kopfzeile: top.css (gemeinsam mit der Startseite "Die Fahrt") */
