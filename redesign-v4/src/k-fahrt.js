@@ -48,7 +48,7 @@ const TOWN = { "München Hbf": "München", "München-Pasing": "München", "Augsb
   "Mannheim Hbf": "Mannheim", "Frankfurt(Main)Hbf": "Frankfurt am Main", "Frankfurt(M) Flughafen Fernbf": "Frankfurt am Main", "Köln Hbf": "Köln",
   "Aachen Hbf": "Aachen", "Liège-Guillemins": "Lüttich · Belgien", "Bruxelles-Nord": "Brüssel · Belgien", "Bruxelles-Midi": "Brüssel · Belgien", "Lille Europe": "Lille · Frankreich" };
 function stationHead(sta) {
-  const t = TOWN[sta.name] || "", town = t.includes(" · ") ? t : `${t || nice(sta.name)} · Deutschland`;
+  const t = TOWN[sta.key] || TOWN[sta.name] || "", town = t.includes(" · ") ? t : `${t || nice(sta.name)} · Deutschland`;
   const a = trips.filter((x) => x.from === sta).length, e = trips.filter((x) => x.to === sta).length, pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const d = Math.max(0, sta.visits - a - e);
   const sub = [`${sta.visits}× hier gewesen`, a && pl(a, "Abfahrt", "Abfahrten"), e && pl(e, "Ankunft", "Ankünfte"), d && pl(d, "Durchfahrt", "Durchfahrten")].filter(Boolean).join(" · ");
@@ -168,7 +168,7 @@ function loadTile(key) {
     const conv = (a, off = 0) => { const g = new Float64Array(a.length - off); for (let i = off; i < a.length; i += 2) { const [X, Y] = t.toW(a[i], a[i + 1]); g[i - off] = X; g[i - off + 1] = Y; } return g; };
     t.f = d.f.map((a) => conv(a)); t.w = d.w.map((a) => conv(a)); t.wl = d.wl.map((a) => conv(a)); t.rl = d.rl.map((a) => conv(a));
     t.r = d.r.map((a) => ({ cls: a[0], g: conv(a, 1) }));
-    t.recs = d.b.map((rec) => { const r = [rec[0], rec[1], rec[2], rec[3], rec[4], rec[5], rec[6], rec[7], []]; r.part = rec[8] === 1; return r; });
+    t.recs = d.b.filter((rec) => !inHbf(...t.toW(...mid(rec[7])))).map((rec) => { const r = [rec[0], rec[1], rec[2], rec[3], rec[4], rec[5], rec[6], rec[7], []]; r.part = rec[8] === 1; return r; });
     t.st = "ok"; builtN++;
     build();
   }).catch(() => { t.st = "none"; });
@@ -178,6 +178,19 @@ function loadTile(key) {
 // Frankfurt (in OSM flach erfasst); Köln und Lüttich haben ihre Bögen schon in den Daten. Augsburg, Stuttgart, Ulm …
 // haben flache Bahnsteigdächer.
 const HALLS = [["Frankfurt(Main)Hbf", 0.48], ["Köln Hbf", 0.38]].map(([n, rise]) => ({ w: stations.get(n).w, rise }));
+// Frankfurt Hbf wie auf der Karte: die Kacheln haben dort nur einen flachen Umriss. tools/station_city.mjs schneidet den
+// Bahnhof mit allen Gebäudeteilen (fünf Bogenhallen, Empfangsgebäude mit Mittelbau und Ecktürmen) aus den Stadtdaten
+// der Karte aus; gebaut wird er mit denselben Einstellungen wie dort (SPOT in map.js).
+const mid = (o) => { let x = 0, y = 0; const n = o.length / 2; for (let i = 0; i < n; i++) { x += o[2 * i]; y += o[2 * i + 1]; } return [x / n, y / n]; };
+const HBF = (await Promise.all([["Frankfurt(Main)Hbf", { rise: 0.48, boost: [{ c: [38, 40], r: 12, h: 27 }, { c: [80, -60], r: 45, h: 24 }] }]].map(async ([key, opts]) => {
+  const d = await fetch(`data/route/hbf_${key.replace(/[() ]/g, "_")}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null), s = stations.get(key);
+  return d && s && { ...d, opts, s, toW: (x, y) => [s.w[0] + (x / 1000) * s.kx, s.w[1] + y / 1000] };
+}))).filter(Boolean);
+const inHbf = (X, Y) => HBF.some((h) => Math.hypot(((X - h.s.w[0]) / h.s.kx) * 1000 - h.c[0], (Y - h.s.w[1]) * 1000 - h.c[1]) < h.r);
+for (const h of HBF) {
+  tiles.set("hbf:" + h.key, { st: "ok", b: [], f: [], w: [], wl: [], r: [], rl: [], ri: 0, near: 9, toW: h.toW, mid: h.toW(...h.c), hbf: h.opts,
+    recs: h.b.map((rec) => rec.slice()) });
+}
 function roofOpts(p) {
   const h = HALLS.find((h) => Math.hypot(p[0] - h.w[0], p[1] - h.w[1]) < 0.6);
   return h ? { rise: h.rise } : { halls: false };
@@ -210,7 +223,8 @@ function build() {
     for (const t of order) {
       while (t.ri < t.recs.length && performance.now() - t0 < 8) {
         const rec = t.recs[t.ri++];
-        try { const o = roofOpts(t.toW(rec[7][0], rec[7][1])); if (rec.part) { o.keep = true; o.hips = false; } fixHeight(rec, o); landmark(rec, t.toW); const near = nearStop(t.toW(rec[7][0], rec[7][1]), 0.6), cb = near ? canopyBoxes(rec) : null, m = buildMesh(rec, t.toW); m.st = rec[6];
+        try { const o = t.hbf ? { ...t.hbf } : roofOpts(t.toW(rec[7][0], rec[7][1])); if (rec.part) { o.keep = true; o.hips = false; } fixHeight(rec, o); landmark(rec, t.toW); const near = nearStop(t.toW(rec[7][0], rec[7][1]), 0.6), cb = near ? canopyBoxes(rec) : null, m = buildMesh(rec, t.toW); m.st = rec[6]; m.barrel = rec[2] === 5;
+          if (m.barrel) { const o = rec[7]; m.foot = new Float64Array(o.length); for (let k = 0; k < o.length; k += 2) { const [X, Y] = t.toW(o[k], o[k + 1]); m.foot[k] = X; m.foot[k + 1] = Y; } }
           if (cb) { addBoxes(m, t.toW, cb); m.edge = true; } else if (near && m.st === 1 && rec[2] !== 5) addFacade(m, t.toW); // Hallen (Köln, Lüttich) bleiben, wie sie sind
           t.b.push(m); builtN++; } catch { /* kaputte Geometrie */ }
       }
@@ -235,7 +249,7 @@ const want = (s0, s1) => Promise.all([...tilesAlong(s0, s1)].map(loadTile));
 function gcTiles(s) {
   const keep = tilesAlong(s - 3, s + 8);
   for (const p of stops.slice(st.j, st.j + 2)) for (const k of tilesAlong(p.s - 3, p.s + 1.5)) keep.add(k);
-  for (const k of tiles.keys()) if (!keep.has(k) && tiles.get(k).st !== "load") tiles.delete(k);
+  for (const k of tiles.keys()) if (!keep.has(k) && !k.startsWith("hbf:") && tiles.get(k).st !== "load") tiles.delete(k);
 }
 
 // ---------------- Strecke (fest, übers Gleisnetz nachgeroutet) ----------------
@@ -395,7 +409,9 @@ function drawScene(b, sHead) {
   const trPts = [0, 0.25, 0.5, 0.75, 1].map((k) => posAt(clamp(sHead - TRAIN_KM * k, 0, T.len)));
   // Dächer über dem Zug: erst halb durchsichtig die Flächen, dann der Zug, dann nur noch
   // die Kanten darüber. So steht der Zug sichtbar unter dem Dach (Frankfurt, Köln, Stuttgart)
-  const isOver = (bd) => trPts.some((p) => Math.hypot(bd.c[0] - p[0], bd.c[1] - p[1]) < bd.rad);
+  // (Bogenhallen genau über den Grundriss, sonst würden alle Hallen nebeneinander durchsichtig)
+  const inFoot = (g, x, y) => { let c = false; for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2) if ((g[i + 1] > y) !== (g[j + 1] > y) && x < ((g[j] - g[i]) * (y - g[i + 1])) / (g[j + 1] - g[i + 1]) + g[i]) c = !c; return c; };
+  const isOver = (bd) => bd.foot ? trPts.some((p) => inFoot(bd.foot, p[0], p[1])) : trPts.some((p) => Math.hypot(bd.c[0] - p[0], bd.c[1] - p[1]) < bd.rad);
   const overNear = [];
   const drawB = (bd, z, mode) => {
     const bad = projectInto(bd.V);
@@ -415,6 +431,15 @@ function drawScene(b, sHead) {
       let ink = f.kind === 0 ? 0.62 - 0.42 * lam : 0.22 - 0.14 * lam;
       ink = isSt ? Math.min(0.85, ink * 1.15 + 0.06) : bd.edge && f.kind === 2 ? 0.2 + 0.06 * (1 - lam) : ink * 0.62;
       if (!facePath(b, f.i, bad)) continue;
+      // Bogenhallen (Frankfurt, Köln): kräftiger schattiert, damit man die Wölbung sieht, nur feine helle Rippen
+      // zwischen den Streifen. Über dem Zug liegt das Dach als dünner Schleier statt als dunkles Gitter.
+      if (bd.barrel && f.kind !== 0) {
+        const vi = (0.24 + 0.5 * (1 - lam) ** 1.2) * fade;
+        if (mode === "edges") { b.globalAlpha = gA * 0.32; b.fillStyle = gray(vi); b.fill(); b.globalAlpha = gA * 0.85; continue; }
+        b.fillStyle = gray(vi); b.fill();
+        b.strokeStyle = gray(Math.max(0, vi - 0.14)); b.lineWidth = 0.9; b.stroke();
+        continue;
+      }
       if (mode === "edges") {
         b.strokeStyle = gray(0.7 * fade); b.lineWidth = 1.6; b.stroke();
         if (isSt && f.lines) { b.lineWidth = 1; b.beginPath(); for (const [p, q] of f.lines) { if (bad && (PZ[p] < NEAR || PZ[q] < NEAR)) continue; b.moveTo(PX[p], PY[p]); b.lineTo(PX[q], PY[q]); } b.stroke(); }
@@ -764,7 +789,8 @@ addEventListener("keydown", (e) => {
 });
 
 // ---------------- Bild für Bild ----------------
-let smooth = null, last = performance.now(), lastKey = "";
+let smooth = null, last = performance.now(), lastKey = "", stopZ = 0;
+const STOP_ZOOM = { "Frankfurt(Main)Hbf": 1.8 };
 function follow(sHead, dt) {
   const [dx, dy] = dirAt(sHead - 0.05, 0.55 + cam.dist * 0.8);
   const b = Math.atan2(dx, dy) + 0.72; // leicht seitlich hinter dem Zug
@@ -800,7 +826,10 @@ function frame(now) {
     $("rclk").textContent = clock(st.s); $("rkm").textContent = nf(kmOf(st.s)); $("rof").textContent = `von ${nf(T.km)} km`;
   }
   fk = sm(h / 2.2);
-  cam.dist = 0.2 * Math.exp(h); cam.pitch = 1.1 - 0.5 * fk;
+  // große Bahnhöfe beim Halt etwas weiter weg, damit alle Hallen und das Empfangsgebäude ins Bild passen
+  const zT = !st.plan && !st.intro ? Math.log(STOP_ZOOM[stops[st.j]?.sta.key] || 1) : 0;
+  stopZ += (zT - stopZ) * (1 - Math.exp(-dt * 1.6));
+  cam.dist = 0.2 * Math.exp(h + stopZ); cam.pitch = 1.1 - 0.5 * fk;
   // steht die Faktenkarte links, rückt der Zug nach rechts
   const panel = card.classList.contains("on") ? card : riding ? rideEl : null;
   const oxT = panel && W >= 900 ? Math.min(W * 0.2, 380) : 0;
