@@ -326,17 +326,20 @@ export function canopyBoxes(rec) {
   // alle schwebenden flachen Dächer: dünne Platte statt Kasten (auch die großen, verzweigten wie in Stuttgart)
   if (rec[2] === 0 && rec[1] > 0.5) rec[1] = Math.max(rec[1], rec[0] - 0.6);
   const g = axisOf(rec[7]);
-  if (g.W > 16 || g.W < 3 || g.L / g.W < 3 || g.A / (g.L * g.W) < 0.7) return [];
+  const wide = g.W > 16; // breite Dächer über mehreren Gleisen (Berlin Südkreuz): mehrere Stützenreihen, kein Bahnsteig
+  if (g.W < 3 || g.A / (g.L * g.W) < 0.7 || g.L / g.W < (wide ? 1.4 : 3) || g.W > 90) return [];
   const top = Math.max(4.2, Math.min(rec[0], 8));
   rec[0] = top; rec[1] = top - 0.6; rec[2] = 0; // dünne Platte
   const boxes = [], rect = (u0, u1, v0, v1, z0, z1, low) => boxes.push({ ring: [g.at(u0, v0), g.at(u1, v0), g.at(u1, v1), g.at(u0, v1)], z0, z1, low });
   // Stützen in der Mitte (breite Dächer: zwei Reihen), alle ~16 m
-  const rows = g.W > 11 ? [-g.W * 0.22, g.W * 0.22] : [0];
+  const nr = wide ? Math.max(2, Math.round(g.W / 12)) : 0;
+  const rows = wide ? Array.from({ length: nr }, (_, j) => -g.W / 2 + (g.W * (j + 0.5)) / nr) : g.W > 11 ? [-g.W * 0.22, g.W * 0.22] : [0];
   const k = Math.max(1, Math.round(g.L / 16));
   for (let i = 0; i <= k; i++) {
     const u = -g.L / 2 + 2 + ((g.L - 4) * i) / k;
     for (const v of rows) rect(u - 0.22, u + 0.22, v - 0.22, v + 0.22, 0.76, rec[1]);
   }
+  if (wide) return boxes;
   // Bahnsteig: etwas schmaler als das Dach, an beiden Enden ein Stück länger
   const pw = Math.min(g.W * 0.82, g.W - 1), ext = Math.min(45, g.L * 0.25);
   rect(-g.L / 2 - ext, g.L / 2 + ext, -pw / 2, pw / 2, 0, 0.76, true);
@@ -374,6 +377,18 @@ export function fixHeight(rec, opts) {
       boosted = true;
       break;
     }
+  }
+  // gezielte Umbauten je Bahnhof (shape: Kreis in lokalen Metern): rect ersetzt den Umriss durch sein Rechteck,
+  // dazu Höhe, Mindesthöhe, Dachform, Bogenhöhe (rise) und Art (st: 1 Gebäude, 2 Bahnsteigdach)
+  for (const sh of opts.shape || []) {
+    if (boosted || Math.hypot(cx - sh.c[0], cy - sh.c[1]) >= sh.r) continue;
+    if (sh.rect) { const g = axisOf(o); rec[7] = [g.at(-g.L / 2, -g.W / 2), g.at(g.L / 2, -g.W / 2), g.at(g.L / 2, g.W / 2), g.at(-g.L / 2, g.W / 2)].flat(); rec[8] = []; }
+    if (sh.h != null) rec[0] = sh.h;
+    if (sh.mh != null) rec[1] = sh.mh;
+    if (sh.roof != null) { rec[2] = sh.roof; rec[3] = sh.rh ?? -1; }
+    if (sh.st != null) rec[6] = sh.st;
+    if (sh.rise != null) rec.rise = sh.rise;
+    boosted = true;
   }
   // kleine Bauten ohne Höhe in OSM (Treppenhäuser, Aufzüge, Kioske auf den Bahnsteigen) stehen sonst mit der
   // Standardhöhe von 13 m als hohe Scheiben im Gleisfeld
