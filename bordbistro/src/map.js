@@ -28,6 +28,7 @@ const SPOT = {
       { c: [1, 71], r: 25, rect: true, h: 25, mh: 9, roof: 5, rise: 0.2, st: 1 }, // Ringbahnhalle auf der Brücke über der Fernbahn
       { c: [32, 150], r: 30, h: 8.5, st: 2 }, // Bahnsteigdach Fernbahn Nord
       { c: [-42, 148], r: 30, h: 8.5, st: 2 }, // Bahnsteigdach Fernbahn Nordwest
+      { c: [40, -26], r: 30, rect: true, h: 14, roof: 5, rise: 0.16, st: 1 }, // Zugang Süd (hier fährt der Zug ein): Glasdach wie die Ringbahnhalle
     ],
     // zwischen Nord- und Süddach läuft das Bahnsteigdach unter der Ringbahnhalle durch (in OSM nicht erfasst)
     add: [{ ring: [5, 35, 68, 35, 68, 128, 5, 128], h: 8.5, st: 2 }] },
