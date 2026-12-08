@@ -317,9 +317,6 @@ body.ready .m-h1 { animation: rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 }
 
 /* Zurück zur Statistik (wenn man von dort auf die Karte gekommen ist) */
-.back-stats { display: none; justify-self: end; }
-body.from-stats[data-tab="karte"] .back-stats { display: inline-flex; }
-body.from-stats[data-tab="karte"] .top-meta { display: none; }
 
 /* Anlässe der Fahrten (aus stories.js) */
 .f-story { margin: 0.1rem 0 0.7rem !important; font-size: 0.82rem; line-height: 1.35; color: #fff; }
