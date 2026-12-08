@@ -1,6 +1,6 @@
 // V3: Intro vor der Fahrt. Wer neu auf die Seite kommt, wird nicht direkt in die Fahrt geworfen, sondern bekommt in
 // ein paar Szenen erklärt, worum es geht (mein Bahnjahr), was gleich passiert (die längste Fahrt, Halt für Halt) und
-// wie die Seite aufgebaut ist (Fahrt · Karte · Stats). Szenen laufen von selbst weiter; Klick, Leertaste oder → springen
+// wie die Seite aufgebaut ist (Fahrt · Karte). Szenen laufen von selbst weiter; Klick, Leertaste oder → springen
 // weiter, Esc oder "Intro überspringen" beendet es.
 import { loadData, nf, nice } from "./data.js";
 
@@ -44,13 +44,12 @@ const SCENES = [
       <h2 class="in-big">${lines(["Eine Zahl", '<span class="g">aus meinem Jahr.</span>'], 100, 120)}</h2>
       <p class="in-tx fade-in" style="--d:600ms">Jeder Bahnhof erzählt ein Stück davon: wie viel, warum und wohin. Unterwegs steigt die Kamera auf und zeigt die Strecke.</p>
     </div>` },
-  { dur: 8400, html: () => `<div class="in-scene">
+  { dur: 6000, html: () => `<div class="in-scene">
       <p class="in-kick fade-in">So ist die Seite aufgebaut</p>
-      <div class="in-tabs fade-in" style="--d:150ms"><span data-k="0">Fahrt</span><span data-k="1">Karte</span><span data-k="2">Stats</span></div>
+      <div class="in-tabs fade-in" style="--d:150ms"><span data-k="0">Fahrt</span><span data-k="1">Karte</span></div>
       <div class="in-cols fade-in" style="--d:300ms">
         <div class="in-col" data-k="0"><span class="mono">1 · Hier startest du</span><h3>Fahrt</h3><p>Halt für Halt mitfahren. Weiter mit dem Knopf oder der Leertaste, springen über die Punkte unten.</p></div>
         <div class="in-col" data-k="1"><span class="mono">2 · Das ganze Netz</span><h3>Karte</h3><p>Alle ${n} Fahrten auf einer Karte. Klick auf einen großen Bahnhof: hinein in die Stadt, mitfahren.</p></div>
-        <div class="in-col" data-k="2"><span class="mono">3 · Auf einen Blick</span><h3>Stats</h3><p>Das Jahr in Diagrammen: wann, wie oft und aus welchem Anlass.</p></div>
       </div>
     </div>`, on: (el) => cycleCols(el) },
   { dur: 0, html: () => `<div class="in-scene">
@@ -117,8 +116,8 @@ function countUp(el) {
 function cycleCols(el) {
   const tabs = el.querySelectorAll(".in-tabs span"), cols = el.querySelectorAll(".in-col");
   const mark = (j) => { tabs.forEach((t) => t.classList.toggle("on", +t.dataset.k === j)); cols.forEach((c) => c.classList.toggle("on", +c.dataset.k === j)); };
-  [0, 1, 2].forEach((j) => timers.push(setTimeout(() => mark(j), 500 + j * 2400)));
-  timers.push(setTimeout(() => cols.forEach((c) => c.classList.add("on")), 500 + 3 * 2400));
+  [0, 1].forEach((j) => timers.push(setTimeout(() => mark(j), 500 + j * 2400)));
+  timers.push(setTimeout(() => cols.forEach((c) => c.classList.add("on")), 500 + 2 * 2400));
 }
 
 show(0);
