@@ -795,7 +795,7 @@ export function createMap(data, el) {
   function caption(text) { el.caption.innerHTML = text ?? defaultCap; }
   const longest = trips.reduce((a, t) => (t.km > a.km ? t : a), trips[0]);
   const top = [...stations.values()].reduce((a, s) => (s.visits > a.visits ? s : a));
-  const defaultCap = `Längste Fahrt <b>${nice(longest.p.start)} → ${nice(longest.p.ziel)}</b>, ${nf(longest.km)} km · am häufigsten <b>${top.name}</b>, ${top.visits}×`;
+  const defaultCap = `Meine längste Fahrt: <b>${nice(longest.p.start)} → ${nice(longest.p.ziel)}</b>, ${nf(longest.km)} km · Am häufigsten war ich in <b>${top.name}</b>, ${top.visits}×`;
   const tripCap = (t) => `<b>${t.p.datum.slice(0, 6)} ${nice(t.p.start)} → ${nice(t.p.ziel)}</b> · ${nf(t.km)} km · ${hm(t.minutes)} · ${t.p.zuege}`;
   function setHover(nos) {
     const next = new Set(nos);
@@ -1272,11 +1272,11 @@ export function createMap(data, el) {
     const sec = (sym, name, sub, list, kind) => (list.length ? `<p class="b-title"><i>${sym}</i>${name}<small>${sub}</small></p>${list.map((t) => row(t, kind)).join("")}` : "");
     el.card.innerHTML = `<button type="button" class="c-handle" aria-label="Karte ein- oder ausklappen"></button>
       <div class="c-top"><button type="button" class="pill dark" id="c-back">← Karte</button></div>
-      <p class="b-hint"><span class="d-only">Klick auf eine Fahrt: noch einmal mitfahren</span><span class="m-only">Tipp auf eine Fahrt: noch einmal mitfahren</span></p>
+      <p class="b-hint"><span class="d-only">Klick auf eine Fahrt und fahr nochmal mit</span><span class="m-only">Tipp auf eine Fahrt und fahr nochmal mit</span></p>
       <div class="board">
         ${sec(ICON.ab, "Abfahrten", "wohin ich von hier gefahren bin", starts, "ab")}
         ${sec(ICON.an, "Ankünfte", "woher ich hierher gekommen bin", ends, "an")}
-        ${sec(ICON.thru, "Durchfahrten", "Fahrten, die hier nur gehalten haben, ohne dass ich ein- oder ausgestiegen bin", thru, "thru")}
+        ${sec(ICON.thru, "Durchfahrten", "hier hat der Zug nur gehalten, ich bin nicht ein- oder ausgestiegen", thru, "thru")}
       </div>`;
     el.card.querySelector("#c-back").addEventListener("click", () => leaveStation());
     el.card.querySelectorAll("[data-trip]").forEach((b) => {
@@ -1402,7 +1402,7 @@ export function createMap(data, el) {
     }
     const rankLen = byLen.indexOf(t) + 1, rankSpeed = bySpeed.indexOf(t) + 1;
     const stops = Math.max(0, t.p.halte.length - 2);
-    const fun = rankLen === 1 ? "Meine längste Fahrt des Jahres." : rankSpeed === 1 ? "Meine schnellste Fahrt des Jahres." : `Platz ${rankLen} von ${trips.length} nach Länge, Platz ${rankSpeed} nach Tempo.`;
+    const fun = rankLen === 1 ? "Meine längste Fahrt dieses Jahr." : rankSpeed === 1 ? "Meine schnellste Fahrt dieses Jahr." : `Platz ${rankLen} von ${trips.length} nach Länge, Platz ${rankSpeed} nach Tempo.`;
     return `
       <p class="f-kick">${DAYS[new Date(t.t0).getDay()]}, ${t.p.datum} · ${t.p.abfahrt}–${t.p.ankunft}</p>
       <p class="f-route">${nice(t.p.start)} → ${nice(t.p.ziel)}</p>

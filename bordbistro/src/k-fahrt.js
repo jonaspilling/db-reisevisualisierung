@@ -295,21 +295,21 @@ stops = FAHRT.stops.map((p) => {
 });
 // Strecken unterwegs mit Höchstgeschwindigkeit: von Halt a bis Halt b (Index) oder bis zu einem Punkt dazwischen [lon, lat]
 const SPEED_DEF = [
-  { a: 0, b: 1, v: null, name: "Stadtausfahrt München", tx: "Neben der S-Bahn raus aus der Stadt, bis Pasing." },
-  { a: 1, b: 2, v: 230, name: "Ausbaustrecke München – Augsburg", tx: "Seit 2011 viergleisig: zwei Gleise nur für den Fernverkehr." },
-  { a: 2, b: 3, v: 200, name: "Augsburg – Ulm", tx: "Eine der ältesten Strecken Bayerns, aus den 1850er-Jahren. Eine Neubaustrecke ist geplant." },
-  { a: 3, b: [9.382, 48.6747], v: 250, name: "Neubaustrecke Wendlingen – Ulm", tx: "Seit Dezember 2022 über die Schwäbische Alb: 8,8 km durch den Boßlertunnel, 85 m hoch über die Filstalbrücke." },
-  { a: [9.382, 48.6747], b: 4, v: 160, name: "Durchs Neckartal", tx: "Bis Stuttgart 21 fertig ist, geht es auf der alten Strecke in den Kopfbahnhof." },
-  { a: 4, b: 5, v: 280, name: "Schnellfahrstrecke Mannheim – Stuttgart", tx: "Seit 1991, zusammen mit Hannover – Würzburg die erste Schnellfahrstrecke Deutschlands." },
-  { a: 5, b: 6, v: 200, name: "Riedbahn", tx: "2024 als erste Strecke fünf Monate lang gesperrt und von Grund auf erneuert." },
+  { a: 0, b: 1, v: null, name: "Stadtausfahrt München", tx: "Raus aus München, neben der S-Bahn bis Pasing." },
+  { a: 1, b: 2, v: 230, name: "Ausbaustrecke München – Augsburg", tx: "Seit 2011 mit vier Gleisen. Zwei davon nur für Fernzüge." },
+  { a: 2, b: 3, v: 200, name: "Augsburg – Ulm", tx: "Eine der ältesten Strecken in Bayern, aus den 1850ern. Eine neue Strecke ist geplant." },
+  { a: 3, b: [9.382, 48.6747], v: 250, name: "Neubaustrecke Wendlingen – Ulm", tx: "Seit Dezember 2022 über die Schwäbische Alb. 8,8 km durch den Boßlertunnel und 85 m hoch über die Filstalbrücke." },
+  { a: [9.382, 48.6747], b: 4, v: 160, name: "Durchs Neckartal", tx: "Solange Stuttgart 21 nicht fertig ist, fährt der Zug noch die alte Strecke in den Kopfbahnhof." },
+  { a: 4, b: 5, v: 280, name: "Schnellfahrstrecke Mannheim – Stuttgart", tx: "Seit 1991. Zusammen mit Hannover – Würzburg war sie die erste Schnellfahrstrecke in Deutschland." },
+  { a: 5, b: 6, v: 200, name: "Riedbahn", tx: "2024 fünf Monate gesperrt und komplett erneuert. Als erste Strecke überhaupt." },
   { a: 6, b: 7, v: null, name: "Über Niederrad zum Flughafen", tx: "Raus aus dem Kopfbahnhof, über den Main und am Stadion vorbei." },
-  { a: 7, b: 8, v: 300, name: "Schnellfahrstrecke Köln – Rhein/Main", tx: "Seit 2002. Steigungen bis 40 Promille, so steil wie auf keiner anderen deutschen Schnellfahrstrecke." },
-  { a: 8, b: [6.483, 50.809], v: 250, name: "Ausbaustrecke Köln – Düren", tx: "Neben den S-Bahn-Gleisen auf 250 km/h ausgebaut." },
-  { a: [6.483, 50.809], b: 9, v: 160, name: "Düren – Aachen", tx: "Die alte Strecke über Eschweiler, ab hier wieder langsamer." },
-  { a: 9, b: 10, v: 260, name: "HSL 3 nach Lüttich", tx: "Belgiens Schnellfahrstrecke Richtung Deutschland, seit 2009. Im Soumagne-Tunnel, mit 6,5 km der längste Belgiens, gelten 200 km/h." },
-  { a: 10, b: 11, v: 300, name: "HSL 2 Lüttich – Löwen", tx: "Seit 2002. Ab Löwen geht es auf der alten Strecke nach Brüssel." },
-  { a: 11, b: 12, v: null, name: "Nord-Süd-Verbindung", tx: "Sechs Gleise quer unter der Brüsseler Innenstadt, seit 1952." },
-  { a: 12, b: 13, v: 300, name: "HSL 1 und LGV Nord", tx: "Seit 1997 von Brüssel bis zur Grenze, dann auf der französischen LGV Nord bis Lille." },
+  { a: 7, b: 8, v: 300, name: "Schnellfahrstrecke Köln – Rhein/Main", tx: "Seit 2002. Bis zu 40 Promille Steigung, so steil wie bei keiner anderen Schnellfahrstrecke in Deutschland." },
+  { a: 8, b: [6.483, 50.809], v: 250, name: "Ausbaustrecke Köln – Düren", tx: "Neben den S-Bahn-Gleisen, ausgebaut für 250 km/h." },
+  { a: [6.483, 50.809], b: 9, v: 160, name: "Düren – Aachen", tx: "Die alte Strecke über Eschweiler. Ab hier geht’s wieder langsamer." },
+  { a: 9, b: 10, v: 260, name: "HSL 3 nach Lüttich", tx: "Belgiens Schnellfahrstrecke Richtung Deutschland, seit 2009. Im Soumagne-Tunnel (6,5 km, der längste in Belgien) sind nur 200 km/h erlaubt." },
+  { a: 10, b: 11, v: 300, name: "HSL 2 Lüttich – Löwen", tx: "Seit 2002. Ab Löwen fahren wir auf der alten Strecke weiter nach Brüssel." },
+  { a: 11, b: 12, v: null, name: "Nord-Süd-Verbindung", tx: "Sechs Gleise quer unter der Brüsseler Innenstadt. Gibt es seit 1952." },
+  { a: 12, b: 13, v: 300, name: "HSL 1 und LGV Nord", tx: "Seit 1997 von Brüssel bis zur Grenze, dann weiter auf der französischen LGV Nord bis Lille." },
 ];
 function sNear(ll, s0, s1) {
   const w = proj(ll); let best = s0, bd = Infinity;
@@ -621,35 +621,35 @@ const monthRows = (val, txt) => {
 // dann wie sich das Jahr verteilt; wo es passt, gehört die Zahl zum Bahnhof (Frankfurt: Lieblingsbahnhof, Flughafen:
 // CO₂ gegenüber dem Flugzeug, Köln: nach der 300-km/h-Strecke, Aachen: an der Grenze), am Ende einmal um die Erde.
 const F = {
-  jahr: { k: "Mein Bahnjahr 2026", n: S.km, u: "km", tx: `bin ich dieses Jahr Fernzug gefahren, in ${S.n} Fahrten. Weiter als von Frankfurt nach New York.`,
+  jahr: { k: "Mein Bahnjahr 2026", n: S.km, u: "km", tx: `bin ich dieses Jahr Fernzug gefahren. In ${S.n} Fahrten. Das ist weiter als von Frankfurt nach New York.`,
     rows: () => [{ label: "Mein Bahnjahr", v: S.km, text: nf(S.km) + " km", hl: 1 }, { label: "Frankfurt – New York", v: 6200, text: "6.200 km" }, { label: "Sylt – Zugspitze", v: 876, text: "876 km" }] },
-  pendeln: { k: "Warum so viel?", n: S.pendel.length, u: "× gependelt", tx: "zwischen Frankfurt und München, zwischen Uni und Zuhause. Fast jede zweite Fahrt.",
+  pendeln: { k: "Warum so viel?", n: S.pendel.length, u: "× gependelt", tx: "zwischen Frankfurt und München, also zwischen Uni und Zuhause. Das war fast jede zweite Fahrt.",
     rows: () => S.pendel.map((t) => ({ label: `${dateLabel(t)} · ${short(t.from.name)} →`, v: t.minutes, text: hm(t.minutes) })) },
-  zeit: { k: "Zeit im Zug", n: S.hours, dec: 1, u: "h", tx: "zusammengerechnet, also zweieinhalb Tage am Stück. Genug für 30 Kinofilme.",
+  zeit: { k: "Zeit im Zug", n: S.hours, dec: 1, u: "h", tx: "Alles zusammen sind das zweieinhalb Tage am Stück im Zug. Da passen locker 30 Kinofilme rein.",
     rows: () => monthRows((o) => o.min / 60, (v) => nf(v, 1) + " h") },
-  schnitt: { k: "Ø pro Fahrt", n: S.km / S.n, u: "km", tx: `in ${hm(S.min / S.n)}. So lang war meine durchschnittliche Fernzugfahrt.` },
-  monat: { k: "Reisemonat", big: MONTHS_L[busiest[0]], tx: `${busiest[1].n} Fahrten in einem Monat, mehr als in jedem anderen.`,
+  schnitt: { k: "Ø pro Fahrt", n: S.km / S.n, u: "km", tx: `in ${hm(S.min / S.n)}. So lang dauert eine Fahrt bei mir im Schnitt.` },
+  monat: { k: "Reisemonat", big: MONTHS_L[busiest[0]], tx: `${busiest[1].n} Fahrten in einem Monat. In keinem anderen bin ich öfter gefahren.`,
     rows: () => monthRows((o) => o.n, (v) => `${v} ${v === 1 ? "Fahrt" : "Fahrten"}`) },
   pause: { k: "Pause", n: empty.length, u: "Monate", tx: `ganz ohne Fernzug: ${empty.join(", ")}.` },
-  lieblings: { k: "Lieblingsbahnhof", n: S.topSt[0].visits, u: "×", tx: `${short(S.topSt[0].name)} Hbf, genau hier. Kein Bahnhof hat mich öfter gesehen.`,
+  lieblings: { k: "Lieblingsbahnhof", n: S.topSt[0].visits, u: "×", tx: `${short(S.topSt[0].name)} Hbf, also genau hier. Hier war ich einfach am häufigsten.`,
     rows: () => S.topSt.slice(0, 5).map((s, i) => ({ label: short(s.name), v: s.visits, text: s.visits + "×", hl: i === 0 })) },
-  co2: { k: "CO₂ gespart", n: S.co2.auto - S.co2.zug, u: "kg", tx: "weniger als mit dem Auto, übers ganze Jahr. Geflogen wäre es mehr als zehnmal so viel wie mit dem Zug.",
+  co2: { k: "CO₂ gespart", n: S.co2.auto - S.co2.zug, u: "kg", tx: "weniger als mit dem Auto, übers ganze Jahr gerechnet. Mit dem Flieger wär’s mehr als zehnmal so viel gewesen wie mit dem Zug.",
     rows: () => [{ label: "Flugzeug", v: S.co2.flug, text: nf(S.co2.flug) + " kg" }, { label: "Auto", v: S.co2.auto, text: nf(S.co2.auto) + " kg" }, { label: "Fernzug", v: S.co2.zug, text: nf(S.co2.zug) + " kg", hl: 1 }] },
-  t300: { k: "Tempo 300", n: FAST.at300.length, u: `von ${S.n}`, tx: "Fahrten gingen über eine Strecke für 300 km/h, so wie eben von Frankfurt nach Köln. Am häufigsten: Nürnberg – Ingolstadt.",
+  t300: { k: "Tempo 300", n: FAST.at300.length, u: `von ${S.n}`, tx: "Fahrten gingen über eine Strecke, auf der 300 km/h erlaubt sind. So wie eben von Frankfurt nach Köln. Am häufigsten war das Nürnberg – Ingolstadt.",
     rows: () => L300.map((L, i) => ({ label: L.name, v: L.trips.length, text: L.trips.length + "×", hl: i === 0 })) },
-  laender: { k: "Bahnhöfe", n: S.nSt, tx: "verschiedene Bahnhöfe in vier Ländern: Deutschland, Österreich, Belgien, Frankreich. Hinter Aachen geht es über die Grenze." },
-  hsl: { k: "Schnellfahrstrecken", n: FAST.lines.length, tx: "verschiedene Strecken für 250 km/h und mehr bin ich gefahren, in Deutschland, Belgien und Frankreich.",
+  laender: { k: "Bahnhöfe", n: S.nSt, tx: "verschiedene Bahnhöfe, in vier Ländern: Deutschland, Österreich, Belgien und Frankreich. Hinter Aachen fahren wir über die Grenze." },
+  hsl: { k: "Schnellfahrstrecken", n: FAST.lines.length, tx: "verschiedene Schnellfahrstrecken (ab 250 km/h) bin ich gefahren. In Deutschland, Belgien und Frankreich.",
     rows: () => FAST.lines.map((L) => ({ label: L.name, v: L.v, text: L.v + " km/h", hl: L.v >= 300 })) },
-  halte: { k: "Zwischenhalte", n: halts, tx: "Mal hielt mein Zug unterwegs, ohne dass ich ausgestiegen bin. Brüssel-Nord ist einer davon." },
-  spaet: { k: "Spät dran", big: byArr[0].p.ankunft, u: "Uhr", tx: `Die späteste Ankunft des Jahres: ${byArr[0].label}.` },
-  erde: { k: "Einmal um die Welt?", n: (S.km / 40075) * 100, u: "%", tx: "des Wegs um die Erde, nur auf Schienen. Und hier in Lille endet meine längste Fahrt.",
+  halte: { k: "Zwischenhalte", n: halts, tx: "Mal hat mein Zug unterwegs gehalten, ohne dass ich ein- oder ausgestiegen bin. Brüssel-Nord ist so einer." },
+  spaet: { k: "Spät dran", big: byArr[0].p.ankunft, u: "Uhr", tx: `Meine späteste Ankunft dieses Jahr: ${byArr[0].label}.` },
+  erde: { k: "Einmal um die Welt?", n: (S.km / 40075) * 100, u: "%", tx: "des Wegs um die Erde, nur auf Schienen. Und hier in Lille ist meine längste Fahrt zu Ende.",
     rows: () => [{ label: "Einmal um die Erde", v: 40075, text: "40.075 km" }, { label: "Mein Bahnjahr", v: S.km, text: nf(S.km) + " km", hl: 1 }] },
   // Reserve, falls die Fahrt einmal mehr Halte hat
   frueh: { k: "Früh dran", big: byDep[0].p.abfahrt, u: "Uhr", tx: `Meine früheste Abfahrt: ${byDep[0].label}, am Morgen nach dem Karneval.` },
-  tempo: { k: "Schnellste Fahrt", n: S.byKmh[0].kmh, u: "km/h", tx: `im Schnitt, ${S.byKmh[0].label}. Halte eingerechnet.`,
+  tempo: { k: "Schnellste Fahrt", n: S.byKmh[0].kmh, u: "km/h", tx: `im Schnitt, ${S.byKmh[0].label}. Mit allen Halten.`,
     rows: () => S.byKmh.slice(0, 5).map((t, i) => tripRow(t, t.kmh, nf(t.kmh) + " km/h", i === 0)) },
   tag: { k: topDays.length > 1 ? "Lieblingstage" : "Lieblingstag", big: topDays.length > 1 ? topDays.map((d) => d.slice(0, 2)).join(" + ") : topDays[0],
-    tx: topDays.length > 1 ? `Je ${topDay[1]} meiner ${S.n} Fahrten fingen an einem ${topDays.join(" oder ")} an.` : `${topDay[1]} meiner ${S.n} Fahrten fingen an einem ${topDay[0]} an.`,
+    tx: topDays.length > 1 ? `Je ${topDay[1]} meiner ${S.n} Fahrten gingen an einem ${topDays.join(" oder ")} los.` : `${topDay[1]} meiner ${S.n} Fahrten gingen an einem ${topDay[0]} los.`,
     rows: () => WEEK.filter((d) => dayCount[d]).map((d) => ({ label: d, v: dayCount[d], text: dayCount[d] + "×", hl: dayCount[d] === topDay[1] })) },
 };
 // München, Pasing, Augsburg, Ulm, Stuttgart, Mannheim, Frankfurt, Flughafen, Köln, Aachen, Lüttich, Brüssel-Nord, -Midi, Lille
@@ -813,10 +813,10 @@ function showIntro() {
   card.innerHTML = `<div class="fh-top mono"><span>Zugfahrt · ${dateLabel(T)} · ${T.p.abfahrt} Uhr</span><span>Gleis frei</span></div>
     <p class="fh-k mono">Mitfahren</p>
     <div class="fh-big fh-big-t">${nf(T.km)}<small>km</small></div>
-    <p class="fh-tx">Meine längste Fahrt des Jahres: im ICE von München nach Lille, auf den echten Gleisen und durch die echten Städte.</p>
+    <p class="fh-tx">Meine längste Fahrt dieses Jahr: im ICE von München nach Lille. Auf den echten Gleisen, durch die echten Städte.</p>
     <ol class="fh-steps">
-      <li><span><b>${stops.length} Halte, ${stops.length} Zahlen.</b> Der Reihe nach erzählen sie mein Bahnjahr 2026: wie viel, warum und wohin.</span></li>
-      <li><span><b>Weiterfahren</b> mit dem Knopf oder der Leertaste. Unterwegs steigt die Kamera auf und zeigt die Strecke auf der Karte.</span></li>
+      <li><span><b>${stops.length} Halte, ${stops.length} Zahlen.</b> Zusammen erzählen sie mein Bahnjahr: wie viel, warum und wohin.</span></li>
+      <li><span><b>Weiterfahren</b> geht mit dem Knopf oder der Leertaste. Dazwischen fliegt die Kamera hoch und zeigt die Strecke.</span></li>
       <li><span><b>Springen</b> kannst du jederzeit über die Punkte unten.</span></li>
     </ol>
     <div class="fh-row"><button class="pill dark" id="board">Einsteigen ▸</button><a class="pill" href="${MAP_URL}">Direkt zur Karte</a></div>`;

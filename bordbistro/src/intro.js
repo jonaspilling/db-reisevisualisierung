@@ -22,12 +22,12 @@ const SCENES = [
   { dur: 3200, html: () => `<div class="in-scene">
       <p class="in-kick fade-in">Ein Bahnjahr in Punkten</p>
       <h1 class="in-big">${lines(["Bordbistro"], 150)}</h1>
-      <p class="in-tx fade-in" style="--d:700ms">Meine Fernzugfahrten 2026, erzählt als eine Zugfahrt.</p>
+      <p class="in-tx fade-in" style="--d:700ms">Meine Zugfahrten 2026. Als eine einzige Fahrt erzählt.</p>
     </div>` },
   { dur: 4200, html: () => `<div class="in-scene">
       <p class="in-kick fade-in">Mein Jahr 2026</p>
       <p class="in-big"><span class="ln"><span><b class="cnt" data-to="${Math.round(km)}">0</b><small>km</small></span></span></p>
-      <p class="in-tx fade-in" style="--d:500ms">bin ich Fernzug gefahren, in ${n} Fahrten. Weiter als von Frankfurt nach New York.</p>
+      <p class="in-tx fade-in" style="--d:500ms">bin ich dieses Jahr Fernzug gefahren. In ${n} Fahrten. Das ist weiter als von Frankfurt nach New York.</p>
     </div>`, on: (el) => countUp(el.querySelector(".cnt")) },
   { dur: 5200, html: () => {
       const stops = fahrt ? fahrt.stops : [];
@@ -36,20 +36,20 @@ const SCENES = [
       return `<div class="in-scene">
       <p class="in-kick fade-in">Gleich steigst du ein</p>
       <h2 class="in-big">${lines([`${from} <span class="g">→</span> ${to}`], 100)}</h2>
-      <p class="in-tx fade-in" style="--d:450ms">Meine längste Fahrt des Jahres: ${nf(longest.km)} km, ${nStops} Halte. Du fährst mit, auf den echten Gleisen und durch die echten Städte.</p>
+      <p class="in-tx fade-in" style="--d:450ms">Meine längste Fahrt dieses Jahr: ${nf(longest.km)} km und ${nStops} Halte. Du fährst einfach mit, auf den echten Gleisen.</p>
       <div class="in-route fade-in" style="--d:350ms"><div class="rl"></div><div class="rf"></div>${dots}<span class="lbl" style="left:0">${from}</span><span class="lbl" style="right:0">${to}</span></div>
     </div>`; } },
   { dur: 4600, html: () => `<div class="in-scene">
       <p class="in-kick fade-in">An jedem Halt</p>
       <h2 class="in-big">${lines(["Eine Zahl", '<span class="g">aus meinem Jahr.</span>'], 100, 120)}</h2>
-      <p class="in-tx fade-in" style="--d:600ms">Jeder Bahnhof erzählt ein Stück davon: wie viel, warum und wohin. Unterwegs steigt die Kamera auf und zeigt die Strecke.</p>
+      <p class="in-tx fade-in" style="--d:600ms">An jedem Halt gibt es eine Zahl zu meinem Jahr. Zwischen den Halten fliegt die Kamera hoch und zeigt dir die Strecke.</p>
     </div>` },
   { dur: 6000, html: () => `<div class="in-scene">
       <p class="in-kick fade-in">So ist die Seite aufgebaut</p>
       <div class="in-tabs fade-in" style="--d:150ms"><span data-k="0">Fahrt</span><span data-k="1">Karte</span></div>
       <div class="in-cols fade-in" style="--d:300ms">
-        <div class="in-col" data-k="0"><span class="mono">1 · Hier startest du</span><h3>Fahrt</h3><p>Halt für Halt mitfahren. Weiter mit dem Knopf oder der Leertaste, springen über die Punkte unten.</p></div>
-        <div class="in-col" data-k="1"><span class="mono">2 · Das ganze Netz</span><h3>Karte</h3><p>Alle ${n} Fahrten auf einer Karte. Klick auf einen großen Bahnhof: hinein in die Stadt, mitfahren.</p></div>
+        <div class="in-col" data-k="0"><span class="mono">1 · Hier geht’s los</span><h3>Fahrt</h3><p>Du fährst Halt für Halt mit. Weiter geht’s mit dem Knopf oder der Leertaste. Über die Punkte unten springst du.</p></div>
+        <div class="in-col" data-k="1"><span class="mono">2 · Alles auf einen Blick</span><h3>Karte</h3><p>Alle ${n} Fahrten auf einer Karte. Klick auf einen großen Bahnhof, dann bist du mitten in der Stadt und kannst mitfahren.</p></div>
       </div>
     </div>`, on: (el) => cycleCols(el) },
   { dur: 0, html: () => `<div class="in-scene">
